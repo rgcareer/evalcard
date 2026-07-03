@@ -1,6 +1,6 @@
 
   evalcard — examples/support-bot/cases.csv  [MOCK MODE]
-  model: claude-sonnet-5  ·  2026-07-02T17:10:22.953Z
+  model: claude-sonnet-5  ·  2026-07-03T05:19:06.430Z
 
   PASS  greeting               conf 0.80
   PASS  service-area-in        conf 0.80
@@ -20,10 +20,10 @@
 
   Pass rate: 93%  (14/15)
   Mean confidence: 0.77
+  vs last run: 0%
 
   VERDICT: SHIP (with human sign-off)
 
-  Report card:  <repo>/examples/support-bot/report/report.html
-  Evals brief:  <repo>/examples/support-bot/report/evals-brief.md
+  Report card:  ./examples/support-bot/report/report.html
+  Evals brief:  ./examples/support-bot/report/evals-brief.md
 
-exit code: 0

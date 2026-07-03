@@ -3,15 +3,11 @@
 > vitest run
 
 
- RUN  v2.1.9 <repo>
+ RUN  v4.1.9 .
 
- ✓ test/grade.test.ts (14 tests) 2ms
- ✓ test/parse.test.ts (13 tests) 3ms
- ✓ test/runner.test.ts (3 tests) 2ms
 
  Test Files  3 passed (3)
       Tests  30 passed (30)
-   Start at  11:10:12
-   Duration  243ms (transform 102ms, setup 0ms, collect 141ms, tests 8ms, environment 0ms, prepare 99ms)
+   Start at  23:19:05
+   Duration  128ms (transform 70ms, setup 0ms, import 107ms, tests 10ms, environment 0ms)
 
-exit code: 0

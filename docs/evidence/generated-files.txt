@@ -1,8 +1,7 @@
-Generated files after mock sample run (sizes in bytes):
+evalcard sample eval (mock mode) - generated artifacts
 
-examples/support-bot/report/:
-  evals-brief.md             1261 bytes
-  report.html               26251 bytes
+Command: npx tsx src/cli.ts run examples/support-bot/cases.csv --mock
 
-runs.json history store:
-  runs.json                   688 bytes
+Produced:
+  examples/support-bot/report/report.html     HTML report card (pass rate, per-case detail, regression delta)
+  examples/support-bot/report/evals-brief.md  exec-safe Evals Brief (ship / fix-first / don't-ship)

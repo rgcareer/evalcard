@@ -1,5 +1,6 @@
 node_modules/
 dist/
+evalcard-out/
 .env
 .env.*
 !.env.example
