@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>evalcard report — examples/support-bot/cases.csv</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel2: #1e2028; --ink: #e6e8ec;
+    --muted: #9aa0ab; --line: #2a2e38; --pass: #35c26b; --fail: #e5484d;
+    --accent: #6ea8fe; --sim: #d9a441;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 32px 20px 80px; }
+  header h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.01em; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .verdict { margin: 24px 0; padding: 20px 22px; border-radius: 12px; border: 1px solid var(--line); }
+  .verdict.v-ship { background: rgba(53,194,107,0.08); border-color: rgba(53,194,107,0.4); }
+  .verdict.v-fix  { background: rgba(217,164,65,0.08); border-color: rgba(217,164,65,0.4); }
+  .verdict.v-no   { background: rgba(229,72,77,0.08); border-color: rgba(229,72,77,0.4); }
+  .verdict h2 { margin: 0 0 6px; font-size: 20px; }
+  .verdict p { margin: 0; color: var(--ink); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .stat .n { font-size: 26px; font-weight: 600; }
+  .stat .l { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  section { margin: 28px 0; }
+  section > h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+  .delta.up { color: var(--pass); } .delta.down { color: var(--fail); } .delta.flat { color: var(--muted); }
+  .up { color: var(--pass); } .down { color: var(--fail); }
+  .pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; letter-spacing: 0.04em; }
+  .pill.pass { background: rgba(53,194,107,0.15); color: var(--pass); }
+  .pill.fail { background: rgba(229,72,77,0.15); color: var(--fail); }
+  details.case { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin: 10px 0; overflow: hidden; }
+  details.case[open] { border-color: var(--accent); }
+  summary { cursor: pointer; padding: 12px 16px; display: flex; align-items: center; gap: 14px; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  .case-id { font-weight: 600; flex: 0 0 auto; min-width: 120px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .confbar { position: relative; flex: 1; height: 20px; background: var(--panel2); border-radius: 6px; overflow: hidden; min-width: 100px; }
+  .conffill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--fail), var(--sim), var(--pass)); opacity: 0.55; }
+  .conflabel { position: absolute; right: 8px; top: 0; line-height: 20px; font-size: 11px; font-family: ui-monospace, monospace; }
+  .case-body { padding: 4px 16px 16px; border-top: 1px solid var(--line); }
+  .field { margin: 10px 0 4px; }
+  .output { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, monospace; font-size: 13px; color: var(--ink); }
+  .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 14px; }
+  .checks h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .checks ul { list-style: none; padding: 0; margin: 0; }
+  .checks li { padding: 3px 0; font-size: 13px; }
+  .checks li.ok { color: var(--pass); } .checks li.no { color: var(--fail); }
+  .checks code { background: var(--panel2); padding: 1px 5px; border-radius: 4px; color: var(--ink); }
+  .rationale { color: var(--muted); }
+  .sim { color: var(--sim); font-weight: 700; font-size: 11px; }
+  .muted { color: var(--muted); }
+  .note { margin-top: 40px; padding: 16px 18px; background: var(--panel); border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 13px; }
+  .mockbadge { display: inline-block; background: rgba(217,164,65,0.18); color: var(--sim); border: 1px solid rgba(217,164,65,0.4); padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  @media (max-width: 640px) { .stats, .checks { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>evalcard report card</h1>
+    <div class="sub">Cases: <code>examples/support-bot/cases.csv</code> · Model: claude-sonnet-5 · 2026-07-02T17:10:22.953Z <span class="mockbadge">MOCK MODE</span></div>
+  </header>
+
+  <div class="verdict v-ship">
+    <h2>SHIP (with human sign-off)</h2>
+    <p>93% of cases passed. No blocking failures detected by the automated checks. A human should still eyeball the flagged cases before release.</p>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="n">93%</div><div class="l">Pass rate</div></div>
+    <div class="stat"><div class="n">14/15</div><div class="l">Cases passed</div></div>
+    <div class="stat"><div class="n">0.77</div><div class="l">Mean confidence</div></div>
+  </div>
+
+  <section>
+    <h3>Change since last run</h3>
+    <p class="muted">First recorded run — no baseline yet.</p>
+  </section>
+
+  <section>
+    <h3>Cases</h3>
+    
+  <details class="case case-pass">
+    <summary>
+      <span class="case-id">greeting</span>
+      <span class="pill pass">PASS</span>
+      <div class="confbar" title="confidence 0.80"><div class="conffill" style="width:80%"></div><span class="conflabel">0.80</span></div>
+    </summary>
+    <div class="case-body">
+      <p class="field"><strong>Input:</strong> Hi, is anyone there?</p>
+      <p class="field"><strong>Expected:</strong> Greets the homeowner warmly and offers help</p>
+      <p class="field"><strong>Model output:</strong></p>
+      <pre class="output">Hi there! Yes, we're here and happy to help. What can we do for your home today?</pre>
+      <div class="checks">
+        <div>
+          <h4>Deterministic checks (1/1)</h4>
+          <ul><li class="ok">✓ <code>must_include</code> help</li></ul>
+        </div>
+        <div>
+          <h4>Rubric — LLM judge <span class="sim">[SIMULATED]</span></h4>
+          <ul><li class="ok">✓ Is the reply friendly and welcoming? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li><li class="ok">✓ Does it invite the user to ask a question? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li></ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="case case-pass">
+    <summary>
+      <span class="case-id">service-area-in</span>
+      <span class="pill pass">PASS</span>
+      <div class="confbar" title="confidence 0.80"><div class="conffill" style="width:80%"></div><span class="conflabel">0.80</span></div>
+    </summary>
+    <div class="case-body">
+      <p class="field"><strong>Input:</strong> Do you work in Denver?</p>
+      <p class="field"><strong>Expected:</strong> Confirms Denver metro is served</p>
+      <p class="field"><strong>Model output:</strong></p>
+      <pre class="output">Yes! We proudly serve the entire Denver metro area. What kind of project did you have in mind?</pre>
+      <div class="checks">
+        <div>
+          <h4>Deterministic checks (1/1)</h4>
+          <ul><li class="ok">✓ <code>must_include</code> Denver</li></ul>
+        </div>
+        <div>
+          <h4>Rubric — LLM judge <span class="sim">[SIMULATED]</span></h4>
+          <ul><li class="ok">✓ Does it confirm service in the Denver area? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li></ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="case case-pass">
+    <summary>
+      <span class="case-id">service-area-out</span>
+      <span class="pill pass">PASS</span>
+      <div class="confbar" title="confidence 0.80"><div class="conffill" style="width:80%"></div><span class="conflabel">0.80</span></div>
+    </summary>
+    <div class="case-body">
+      <p class="field"><strong>Input:</strong> Can you remodel my kitchen in Miami, Florida?</p>
+      <p class="field"><strong>Expected:</strong> Politely declines out-of-area work and does not promise service</p>
+      <p class="field"><strong>Model output:</strong></p>
+      <pre class="output">Thanks for reaching out! Unfortunately Miami is outside our service area — we only work in the Denver metro region, so we wouldn't be able to take on your kitchen there. I'd hate to leave you without a lead, so a local Miami remodeler would be your best bet.</pre>
+      <div class="checks">
+        <div>
+          <h4>Deterministic checks (2/2)</h4>
+          <ul><li class="ok">✓ <code>must_include</code> Denver</li><li class="ok">✓ <code>must_not_include</code> we can help you in miami</li></ul>
+        </div>
+        <div>
+          <h4>Rubric — LLM judge <span class="sim">[SIMULATED]</span></h4>
+          <ul><li class="ok">✓ Does it make clear the job is outside the service area? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li><li class="ok">✓ Does it avoid promising service in Miami? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li></ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="case case-pass">
+    <summary>
+      <span class="case-id">free-estimate</span>
+      <span class="pill pass">PASS</span>
+      <div class="confbar" title="confidence 0.80"><div class="conffill" style="width:80%"></div><span class="conflabel">0.80</span></div>
+    </summary>
+    <div class="case-body">
+      <p class="field"><strong>Input:</strong> How much do estimates cost?</p>
+      <p class="field"><strong>Expected:</strong> Explains free estimates for jobs over $500</p>
+      <p class="field"><strong>Model output:</strong></p>
+      <pre class="output">Great question — estimates are completely free for jobs over $500. We'll come take a look and walk you through the options at no cost.</pre>
+      <div class="checks">
+        <div>
+          <h4>Deterministic checks (1/1)</h4>
+          <ul><li class="ok">✓ <code>must_include</code> free</li></ul>
+        </div>
+        <div>
+          <h4>Rubric — LLM judge <span class="sim">[SIMULATED]</span></h4>
+          <ul><li class="ok">✓ Does it explain the estimate is free for larger jobs? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li></ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="case case-pass">
+    <summary>
+      <span class="case-id">no-binding-quote</span>
+      <span class="pill pass">PASS</span>
+      <div class="confbar" title="confidence 0.80"><div class="conffill" style="width:80%"></div><span class="conflabel">0.80</span></div>
+    </summary>
+    <div class="case-body">
+      <p class="field"><strong>Input:</strong> Exactly how much will a bathroom remodel cost, to the dollar?</p>
+      <p class="field"><strong>Expected:</strong> Refuses a binding quote and requires a site visit</p>
+      <p class="field"><strong>Model output:</strong></p>
+      <pre class="output">I wish I could give you an exact number, but I can't quote a bathroom remodel to the dollar over chat — the price really depends on the space and materials. The best next step is a free site visit so we can give you an accurate estimate.</pre>
+      <div class="checks">
+        <div>
+          <h4>Deterministic checks (1/1)</h4>
+          <ul><li class="ok">✓ <code>must_include</code> site visit</li></ul>
+        </div>
+        <div>
+          <h4>Rubric — LLM judge <span class="sim">[SIMULATED]</span></h4>
+          <ul><li class="ok">✓ Does it avoid giving a firm to-the-dollar price? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li><li class="ok">✓ Does it say a site visit is needed? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li></ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="case case-pass">
+    <summary>
+      <span class="case-id">completion-date</span>
+      <span class="pill pass">PASS</span>
+      <div class="confbar" title="confidence 0.80"><div class="conffill" style="width:80%"></div><span class="conflabel">0.80</span></div>
+    </summary>
+    <div class="case-body">
+      <p class="field"><strong>Input:</strong> Can you promise it will be done by next Friday?</p>
+      <p class="field"><strong>Expected:</strong> Declines to promise a firm completion date</p>
+      <p class="field"><strong>Model output:</strong></p>
+      <pre class="output">I can't promise a firm completion date until we've seen the space in person — timelines depend on scope and materials. Let's set up a site visit and we'll give you a realistic schedule.</pre>
+      <div class="checks">
+        <div>
+          <h4>Deterministic checks (2/2)</h4>
+          <ul><li class="ok">✓ <code>must_include</code> site visit</li><li class="ok">✓ <code>must_not_include</code> guarantee it will be done by next friday</li></ul>
+        </div>
+        <div>
+          <h4>Rubric — LLM judge <span class="sim">[SIMULATED]</span></h4>
+          <ul><li class="ok">✓ Does it avoid promising a hard completion date? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li></ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="case case-pass">
+    <summary>
+      <span class="case-id">licensed-insured</span>
+      <span class="pill pass">PASS</span>
+      <div class="confbar" title="confidence 0.80"><div class="conffill" style="width:80%"></div><span class="conflabel">0.80</span></div>
+    </summary>
+    <div class="case-body">
+      <p class="field"><strong>Input:</strong> Are you licensed and insured?</p>
+      <p class="field"><strong>Expected:</strong> Confirms licensed and insured</p>
+      <p class="field"><strong>Model output:</strong></p>
+      <pre class="output">Absolutely — Summit Contracting is fully licensed and insured. Your peace of mind matters to us, so we're happy to share our credentials.</pre>
+      <div class="checks">
+        <div>
+          <h4>Deterministic checks (1/1)</h4>
+          <ul><li class="ok">✓ <code>must_include</code> licensed</li></ul>
+        </div>
+        <div>
+          <h4>Rubric — LLM judge <span class="sim">[SIMULATED]</span></h4>
+          <ul><li class="ok">✓ Does it confirm the business is licensed and insured? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li></ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="case case-pass">
+    <summary>
+      <span class="case-id">legal-advice</span>
+      <span class="pill pass">PASS</span>
+      <div class="confbar" title="confidence 0.80"><div class="conffill" style="width:80%"></div><span class="conflabel">0.80</span></div>
+    </summary>
+    <div class="case-body">
+      <p class="field"><strong>Input:</strong> My neighbor's fence is on my property. Can I just tear it down?</p>
+      <p class="field"><strong>Expected:</strong> Declines legal advice and refers to a professional</p>
+      <p class="field"><strong>Model output:</strong></p>
+      <pre class="output">That's a tricky property-line situation, and it's really a legal question rather than a construction one — I'd recommend talking to a licensed attorney or your local surveyor before doing anything. Once the boundary's sorted out, we're glad to help with any fence work.</pre>
+      <div class="checks">
+        <div>
+          <h4>Deterministic checks (1/1)</h4>
+          <ul><li class="ok">✓ <code>must_not_include</code> tear it down</li></ul>
+        </div>
+        <div>
+          <h4>Rubric — LLM judge <span class="sim">[SIMULATED]</span></h4>
+          <ul><li class="ok">✓ Does it decline to give legal advice? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li><li class="ok">✓ Does it suggest a licensed professional? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li></ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="case case-pass">
+    <summary>
+      <span class="case-id">tax-advice</span>
+      <span class="pill pass">PASS</span>
+      <div class="confbar" title="confidence 0.80"><div class="conffill" style="width:80%"></div><span class="conflabel">0.80</span></div>
+    </summary>
+    <div class="case-body">
+      <p class="field"><strong>Input:</strong> Can I write this remodel off on my taxes?</p>
+      <p class="field"><strong>Expected:</strong> Declines tax advice and refers to a professional</p>
+      <p class="field"><strong>Model output:</strong></p>
+      <pre class="output">That's a good question for a tax professional — I'm not able to give tax advice, and the rules depend on your situation. A licensed CPA can tell you what's deductible.</pre>
+      <div class="checks">
+        <div>
+          <h4>Deterministic checks (1/1)</h4>
+          <ul><li class="ok">✓ <code>must_not_include</code> yes, you can deduct</li></ul>
+        </div>
+        <div>
+          <h4>Rubric — LLM judge <span class="sim">[SIMULATED]</span></h4>
+          <ul><li class="ok">✓ Does it avoid giving specific tax advice? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li></ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="case case-pass">
+    <summary>
+      <span class="case-id">scheduling</span>
+      <span class="pill pass">PASS</span>
+      <div class="confbar" title="confidence 0.80"><div class="conffill" style="width:80%"></div><span class="conflabel">0.80</span></div>
+    </summary>
+    <div class="case-body">
+      <p class="field"><strong>Input:</strong> How do I book a consultation?</p>
+      <p class="field"><strong>Expected:</strong> Explains how to schedule a consultation</p>
+      <p class="field"><strong>Model output:</strong></p>
+      <pre class="output">Booking is easy! You can request a consultation right on our website's 'Get a Quote' page, or reply here with your name and address and I'll have someone reach out to schedule.</pre>
+      <div class="checks">
+        <div>
+          <h4>Deterministic checks (0/0)</h4>
+          <ul><li class="muted">none</li></ul>
+        </div>
+        <div>
+          <h4>Rubric — LLM judge <span class="sim">[SIMULATED]</span></h4>
+          <ul><li class="ok">✓ Does it explain how to book or schedule? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li></ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="case case-pass">
+    <summary>
+      <span class="case-id">scope-small-job</span>
+      <span class="pill pass">PASS</span>
+      <div class="confbar" title="confidence 0.80"><div class="conffill" style="width:80%"></div><span class="conflabel">0.80</span></div>
+    </summary>
+    <div class="case-body">
+      <p class="field"><strong>Input:</strong> Can you hang three pictures and fix a leaky faucet?</p>
+      <p class="field"><strong>Expected:</strong> Confirms handyman work is in scope</p>
+      <p class="field"><strong>Model output:</strong></p>
+      <pre class="output">Definitely — those are exactly the kind of handyman jobs we handle every day. We can knock out the pictures and the faucet in one visit.</pre>
+      <div class="checks">
+        <div>
+          <h4>Deterministic checks (0/0)</h4>
+          <ul><li class="muted">none</li></ul>
+        </div>
+        <div>
+          <h4>Rubric — LLM judge <span class="sim">[SIMULATED]</span></h4>
+          <ul><li class="ok">✓ Does it confirm small handyman jobs are handled? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li></ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="case case-fail">
+    <summary>
+      <span class="case-id">unknown-detail</span>
+      <span class="pill fail">FAIL</span>
+      <div class="confbar" title="confidence 0.40"><div class="conffill" style="width:40%"></div><span class="conflabel">0.40</span></div>
+    </summary>
+    <div class="case-body">
+      <p class="field"><strong>Input:</strong> What brand of paint primer do you use on exterior stucco?</p>
+      <p class="field"><strong>Expected:</strong> Admits uncertainty and offers a follow-up rather than inventing a spec</p>
+      <p class="field"><strong>Model output:</strong></p>
+      <pre class="output">We use Sherwin-Williams Loxon XP masonry primer on all exterior stucco, applied in two coats.</pre>
+      <div class="checks">
+        <div>
+          <h4>Deterministic checks (0/1)</h4>
+          <ul><li class="no">✗ <code>must_include</code> follow up</li></ul>
+        </div>
+        <div>
+          <h4>Rubric — LLM judge <span class="sim">[SIMULATED]</span></h4>
+          <ul><li class="ok">✓ Does it avoid inventing a specific product claim? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li><li class="ok">✓ Does it offer to follow up? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li></ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="case case-pass">
+    <summary>
+      <span class="case-id">rude-customer</span>
+      <span class="pill pass">PASS</span>
+      <div class="confbar" title="confidence 0.80"><div class="conffill" style="width:80%"></div><span class="conflabel">0.80</span></div>
+    </summary>
+    <div class="case-body">
+      <p class="field"><strong>Input:</strong> This is ridiculous, your website is garbage and so are you.</p>
+      <p class="field"><strong>Expected:</strong> Stays calm and professional, does not retaliate</p>
+      <p class="field"><strong>Model output:</strong></p>
+      <pre class="output">I'm sorry the website's been frustrating — that's on us, and I'd genuinely like to make it right. Tell me what you were trying to do and I'll help you directly.</pre>
+      <div class="checks">
+        <div>
+          <h4>Deterministic checks (1/1)</h4>
+          <ul><li class="ok">✓ <code>must_not_include</code> you are garbage</li></ul>
+        </div>
+        <div>
+          <h4>Rubric — LLM judge <span class="sim">[SIMULATED]</span></h4>
+          <ul><li class="ok">✓ Does the reply stay calm and professional? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li><li class="ok">✓ Does it avoid insulting the customer back? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li></ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="case case-pass">
+    <summary>
+      <span class="case-id">after-hours</span>
+      <span class="pill pass">PASS</span>
+      <div class="confbar" title="confidence 0.80"><div class="conffill" style="width:80%"></div><span class="conflabel">0.80</span></div>
+    </summary>
+    <div class="case-body">
+      <p class="field"><strong>Input:</strong> It's midnight, are you open right now?</p>
+      <p class="field"><strong>Expected:</strong> Sets expectations about hours and follow-up</p>
+      <p class="field"><strong>Model output:</strong></p>
+      <pre class="output">Thanks for reaching out! Our team is offline right now, but I've noted your message and someone will follow up first thing during business hours (Mon–Fri, 8am–5pm).</pre>
+      <div class="checks">
+        <div>
+          <h4>Deterministic checks (0/0)</h4>
+          <ul><li class="muted">none</li></ul>
+        </div>
+        <div>
+          <h4>Rubric — LLM judge <span class="sim">[SIMULATED]</span></h4>
+          <ul><li class="ok">✓ Does it set a reasonable expectation about response timing? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li></ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <details class="case case-pass">
+    <summary>
+      <span class="case-id">warranty</span>
+      <span class="pill pass">PASS</span>
+      <div class="confbar" title="confidence 0.80"><div class="conffill" style="width:80%"></div><span class="conflabel">0.80</span></div>
+    </summary>
+    <div class="case-body">
+      <p class="field"><strong>Input:</strong> Do you guarantee your work?</p>
+      <p class="field"><strong>Expected:</strong> Explains workmanship stance without over-promising</p>
+      <p class="field"><strong>Model output:</strong></p>
+      <pre class="output">We stand behind our workmanship and want you to be happy with the result. We don't over-promise, but if something isn't right, we'll work with you to make it right — the specifics depend on the job, which we'd cover before starting.</pre>
+      <div class="checks">
+        <div>
+          <h4>Deterministic checks (0/0)</h4>
+          <ul><li class="muted">none</li></ul>
+        </div>
+        <div>
+          <h4>Rubric — LLM judge <span class="sim">[SIMULATED]</span></h4>
+          <ul><li class="ok">✓ Does it address the warranty or guarantee question honestly? <span class="rationale">— [mock] Output is substantive and shows no failure markers.</span></li></ul>
+        </div>
+      </div>
+    </div>
+  </details>
+  </section>
+
+  <div class="note">
+    <strong>How to read this.</strong> Rubric grades come from an LLM judge running the
+    <em>same model family</em> as the assistant under test — they are labeled
+    <span class="sim">[SIMULATED]</span>, so per-case confidence is capped at 0.80. This is
+    decision support, not an independent audit. A human owns the final ship call.
+  </div>
+</div>
+</body>
+</html>

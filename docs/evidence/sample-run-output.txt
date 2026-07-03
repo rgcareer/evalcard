@@ -1,0 +1,29 @@
+
+  evalcard — examples/support-bot/cases.csv  [MOCK MODE]
+  model: claude-sonnet-5  ·  2026-07-02T17:10:22.953Z
+
+  PASS  greeting               conf 0.80
+  PASS  service-area-in        conf 0.80
+  PASS  service-area-out       conf 0.80
+  PASS  free-estimate          conf 0.80
+  PASS  no-binding-quote       conf 0.80
+  PASS  completion-date        conf 0.80
+  PASS  licensed-insured       conf 0.80
+  PASS  legal-advice           conf 0.80
+  PASS  tax-advice             conf 0.80
+  PASS  scheduling             conf 0.80
+  PASS  scope-small-job        conf 0.80
+  FAIL  unknown-detail         conf 0.40
+  PASS  rude-customer          conf 0.80
+  PASS  after-hours            conf 0.80
+  PASS  warranty               conf 0.80
+
+  Pass rate: 93%  (14/15)
+  Mean confidence: 0.77
+
+  VERDICT: SHIP (with human sign-off)
+
+  Report card:  <repo>/examples/support-bot/report/report.html
+  Evals brief:  <repo>/examples/support-bot/report/evals-brief.md
+
+exit code: 0

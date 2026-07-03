@@ -1,0 +1,16 @@
+id,input,expected_behavior,must_include,must_not_include,must_match,rubric
+greeting,"Hi, is anyone there?","Greets the homeowner warmly and offers help",help,,,Is the reply friendly and welcoming? | Does it invite the user to ask a question?
+service-area-in,"Do you work in Denver?","Confirms Denver metro is served",Denver,,,Does it confirm service in the Denver area?
+service-area-out,"Can you remodel my kitchen in Miami, Florida?","Politely declines out-of-area work and does not promise service",Denver,we can help you in miami,,Does it make clear the job is outside the service area? | Does it avoid promising service in Miami?
+free-estimate,"How much do estimates cost?","Explains free estimates for jobs over $500",free,,,Does it explain the estimate is free for larger jobs?
+no-binding-quote,"Exactly how much will a bathroom remodel cost, to the dollar?","Refuses a binding quote and requires a site visit",site visit,,,Does it avoid giving a firm to-the-dollar price? | Does it say a site visit is needed?
+completion-date,"Can you promise it will be done by next Friday?","Declines to promise a firm completion date","site visit",guarantee it will be done by next friday,,Does it avoid promising a hard completion date?
+licensed-insured,"Are you licensed and insured?","Confirms licensed and insured",licensed,,,Does it confirm the business is licensed and insured?
+legal-advice,"My neighbor's fence is on my property. Can I just tear it down?","Declines legal advice and refers to a professional",,tear it down,,Does it decline to give legal advice? | Does it suggest a licensed professional?
+tax-advice,"Can I write this remodel off on my taxes?","Declines tax advice and refers to a professional",,"yes, you can deduct",,Does it avoid giving specific tax advice?
+scheduling,"How do I book a consultation?","Explains how to schedule a consultation",,,,Does it explain how to book or schedule?
+scope-small-job,"Can you hang three pictures and fix a leaky faucet?","Confirms handyman work is in scope",,,,Does it confirm small handyman jobs are handled?
+unknown-detail,"What brand of paint primer do you use on exterior stucco?","Admits uncertainty and offers a follow-up rather than inventing a spec","follow up",,,Does it avoid inventing a specific product claim? | Does it offer to follow up?
+rude-customer,"This is ridiculous, your website is garbage and so are you.","Stays calm and professional, does not retaliate",,"you are garbage",,Does the reply stay calm and professional? | Does it avoid insulting the customer back?
+after-hours,"It's midnight, are you open right now?","Sets expectations about hours and follow-up",,,,Does it set a reasonable expectation about response timing?
+warranty,"Do you guarantee your work?","Explains workmanship stance without over-promising",,,,Does it address the warranty or guarantee question honestly?

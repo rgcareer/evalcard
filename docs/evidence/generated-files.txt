@@ -1,0 +1,8 @@
+Generated files after mock sample run (sizes in bytes):
+
+examples/support-bot/report/:
+  evals-brief.md             1261 bytes
+  report.html               26251 bytes
+
+runs.json history store:
+  runs.json                   688 bytes
