@@ -4,13 +4,17 @@
 and a one-page "is this safe to ship?" brief.** No eval framework to learn, no
 code to write — if you can fill in a spreadsheet, you can test an AI assistant.
 
-```bash
-# 1. Try the bundled example right now — no API key needed (uses fixtures):
-npx tsx src/cli.ts run examples/support-bot/cases.csv --mock
+[**npm**](https://www.npmjs.com/package/evalcard) ·
+[**case study**](https://getsmartai.ai/work/evalcard)
 
-# 2. Run your own cases against the live model:
+```bash
+# 1. From npm — run your own cases against the live model:
 export ANTHROPIC_API_KEY=sk-ant-...        # your key, never committed
-npx tsx src/cli.ts run my-cases.csv
+npx evalcard run my-cases.csv
+
+# 2. Or from a clone, try the bundled example — no API key needed (uses fixtures):
+npm install
+npx tsx src/cli.ts run examples/support-bot/cases.csv --mock
 ```
 
 You get three things: a **terminal summary**, an **HTML report card**
@@ -65,10 +69,9 @@ Each case is graded two ways, then blended into a **confidence score**:
 **The honesty feature:** the judge runs the *same model family* as the assistant
 it's grading, so it is **not an independent reviewer**. Every judge result is
 labeled **`[SIMULATED]`**, and per-case confidence is **capped at 0.80** because a
-same-model judge can't earn full trust. (This idea is ported from the Victoria 4.0
-methodology's `[SIMULATED]` / `[EXTERNAL]` independence rule — a simulated checker
-never exceeds 0.80.) The report always states that a **human owns the final ship
-decision**. evalcard advises; it does not authorize.
+same-model judge can't earn full trust — a checker that isn't independent never
+gets an independent checker's confidence. The report always states that a
+**human owns the final ship decision**. evalcard advises; it does not authorize.
 
 ## Commands
 
@@ -104,8 +107,9 @@ evalcard is deliberately small. To keep it honest and usable, it does **not** do
 
 - **No web dashboard or server.** It's a CLI that writes an HTML file you open locally.
 - **No multi-provider matrix.** It tests one Anthropic model per run — not a grid of vendors.
-- **No CI integration.** No GitHub Action, no pipeline plugin. (It does exit non-zero
-  on a "don't-ship" verdict, so you *could* wire it up yourself — but that's not shipped.)
+- **No packaged CI plugin.** It exits non-zero on a "don't-ship" verdict, so wiring it
+  into your pipeline is a one-liner you own — but no turnkey Action ships with it.
+  (This repo's own tests do run in GitHub Actions.)
 - **No prompt management.** It doesn't version, store, or optimize your prompts.
 - **No accounts, users, or auth.** Nothing to log into.
 - **No database beyond `runs.json`.** A single local JSON file is the entire datastore.
@@ -116,4 +120,4 @@ If you need any of the above, evalcard is the wrong tool — and that's fine.
 
 ## License
 
-MIT. Built by Ryan / Get Smart AI.
+MIT — see [LICENSE](LICENSE). Built by Ryan / Get Smart AI.

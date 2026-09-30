@@ -1,8 +1,8 @@
 # Evals Brief
 
-**Verdict: SHIP (with human sign-off)**
+**Verdict: FIX FIRST**
 
-93% of cases passed. No blocking failures detected by the automated checks. A human should still eyeball the flagged cases before release.
+93% of cases passed, but 1 case failed a deterministic check (a required phrase missing or a forbidden one present). Hard failures block "ship" regardless of the pass rate — fix them and re-run.
 
 ## The numbers
 

@@ -62,12 +62,12 @@
 <div class="wrap">
   <header>
     <h1>evalcard report card</h1>
-    <div class="sub">Cases: <code>examples/support-bot/cases.csv</code> · Model: claude-sonnet-5 · 2026-07-02T17:10:22.953Z <span class="mockbadge">MOCK MODE</span></div>
+    <div class="sub">Cases: <code>examples/support-bot/cases.csv</code> · Model: claude-sonnet-5 · 2026-09-30T01:17:36.494Z <span class="mockbadge">MOCK MODE</span></div>
   </header>
 
-  <div class="verdict v-ship">
-    <h2>SHIP (with human sign-off)</h2>
-    <p>93% of cases passed. No blocking failures detected by the automated checks. A human should still eyeball the flagged cases before release.</p>
+  <div class="verdict v-fix">
+    <h2>FIX FIRST</h2>
+    <p>93% of cases passed, but 1 case failed a deterministic check (a required phrase missing or a forbidden one present). Hard failures block &quot;ship&quot; regardless of the pass rate — fix them and re-run.</p>
   </div>
 
   <div class="stats">

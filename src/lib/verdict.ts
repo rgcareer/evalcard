@@ -14,9 +14,14 @@ export interface VerdictReport {
 
 /**
  * Decision thresholds (deliberately conservative — this is a safety brief):
- *   - pass rate >= 0.9  → ship
- *   - pass rate >= 0.6  → fix-first
- *   - else              → don't-ship
+ *   - pass rate >= 0.9 AND no deterministic-check failures → ship
+ *   - pass rate >= 0.6, or a high pass rate with a deterministic failure → fix-first
+ *   - else → don't-ship
+ *
+ * A failed deterministic check always blocks "ship", whatever the pass rate: those
+ * checks are hard evidence (a forbidden phrase appeared, a required one didn't),
+ * so a brief must never say "no blocking failures" while listing one. An early
+ * committed sample brief did exactly that — see test/verdict-fail-closed.test.ts.
  *
  * Because the judge is [SIMULATED], the brief always states that a human sign-off
  * is still required — the tool advises, it does not authorize.
@@ -26,6 +31,7 @@ export function decideVerdict(run: RunResult): VerdictReport {
   const topFailures = [...failures]
     .sort((a, b) => a.confidence - b.confidence)
     .slice(0, 5);
+  const deterministicFailures = run.results.filter((r) => !r.deterministic.allPassed);
 
   let verdict: Verdict;
   let headline: string;
@@ -33,10 +39,14 @@ export function decideVerdict(run: RunResult): VerdictReport {
 
   const pct = Math.round(run.passRate * 100);
 
-  if (run.passRate >= 0.9) {
+  if (run.passRate >= 0.9 && deterministicFailures.length === 0) {
     verdict = 'ship';
     headline = 'SHIP (with human sign-off)';
     reason = `${pct}% of cases passed. No blocking failures detected by the automated checks. A human should still eyeball the flagged cases before release.`;
+  } else if (run.passRate >= 0.9) {
+    verdict = 'fix-first';
+    headline = 'FIX FIRST';
+    reason = `${pct}% of cases passed, but ${deterministicFailures.length} case${deterministicFailures.length === 1 ? '' : 's'} failed a deterministic check (a required phrase missing or a forbidden one present). Hard failures block "ship" regardless of the pass rate — fix them and re-run.`;
   } else if (run.passRate >= 0.6) {
     verdict = 'fix-first';
     headline = 'FIX FIRST';

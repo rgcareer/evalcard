@@ -31,5 +31,23 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "keywords": [
+    "eval",
+    "evals",
+    "llm",
+    "claude",
+    "anthropic",
+    "testing",
+    "no-code",
+    "report-card"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rgcareer/evalcard.git"
+  },
+  "homepage": "https://github.com/rgcareer/evalcard#readme",
+  "bugs": {
+    "url": "https://github.com/rgcareer/evalcard/issues"
   }
 }
