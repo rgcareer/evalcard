@@ -124,14 +124,21 @@ export interface RunResult {
   replayedFrom: string | null;
 }
 
-/** A stored run trimmed to what runs.json needs for regression deltas. */
-export interface StoredRun {
-  timestamp: string;
-  model: string;
-  source: string;
-  passRate: number;
-  passedCount: number;
-  totalCount: number;
-  /** Per-case pass map so we can compute which specific cases regressed. */
-  casePass: Record<string, boolean>;
+/** What changed between a baseline run and this one. */
+export interface Comparison {
+  /** When the baseline run started. */
+  baselineTimestamp: string;
+  baselinePassRate: number;
+  /** This run's pass rate minus the baseline's, as a fraction: 0.1 is ten points up. */
+  passRateDelta: number;
+  /** Ids of cases that passed in the baseline and do not pass now. */
+  regressed: string[];
+  /** Ids of cases that did not pass in the baseline and pass now. */
+  fixed: string[];
+  /** Ids of cases in this run that the baseline did not have. */
+  added: string[];
+  /** Ids of cases in the baseline that this run does not have. */
+  removed: string[];
+  /** Things that make the comparison less direct, e.g. a different model. */
+  notes: string[];
 }

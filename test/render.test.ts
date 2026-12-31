@@ -1,18 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { renderBrief } from '../src/lib/brief.js';
-import { formatPercent, formatUsd } from '../src/lib/format.js';
+import { comparisonLines, formatPercent, formatUsd } from '../src/lib/format.js';
 import { renderReport } from '../src/lib/report.js';
-import type { RegressionDelta } from '../src/lib/store.js';
 import { renderSummary } from '../src/lib/terminal.js';
+import type { Comparison } from '../src/lib/types.js';
 import { errored, failingCheck, failingRubric, makeResult, makeRun, passing } from './helpers.js';
 
-const noBaseline: RegressionDelta = {
-  previous: null,
-  passRateDelta: null,
-  newlyFailing: [],
-  newlyPassing: [],
-};
+const noBaseline = null;
 
 const mixedRun = makeRun([
   passing('greeting'),
@@ -141,5 +136,50 @@ describe('renderReport', () => {
   it('is self-contained: no scripts and no external requests', () => {
     expect(html).not.toMatch(/<script/i);
     expect(html).not.toMatch(/https?:\/\//);
+  });
+});
+
+describe('a run compared with a baseline', () => {
+  const comparison: Comparison = {
+    baselineTimestamp: '2026-12-29T09:00:00.000Z',
+    baselinePassRate: 0.5,
+    passRateDelta: -0.25,
+    regressed: ['quote'],
+    fixed: ['greeting'],
+    added: ['timeout'],
+    removed: ['old-case'],
+    notes: ['The baseline ran claude-sonnet-5-5; this run ran claude-sonnet-5-6.'],
+  };
+
+  it('says what changed, in every output', () => {
+    const expected = [
+      'Against the baseline run of 2026-12-29T09:00:00.000Z: pass rate down 25 points (50% then, 25% now).',
+      'Passed in the baseline, not now: quote',
+      'Fixed since the baseline: greeting',
+      'New cases: timeout',
+      'Cases no longer in the file: old-case',
+      'Note: The baseline ran claude-sonnet-5-5; this run ran claude-sonnet-5-6.',
+    ];
+    const text = renderSummary(mixedRun, comparison);
+    const brief = renderBrief(mixedRun, comparison);
+    const html = renderReport(mixedRun, comparison);
+    for (const line of expected) {
+      expect(text).toContain(line);
+      expect(brief).toContain(`- ${line}`);
+      expect(html).toContain(line);
+    }
+    expect(html).toContain('<p class="no">Passed in the baseline, not now: quote</p>');
+  });
+
+  it('says so when no case changed', () => {
+    const steady: Comparison = { ...comparison, passRateDelta: 0, regressed: [], fixed: [] };
+    const lines = comparisonLines(steady).map((line) => line.text);
+    expect(lines[0]).toContain('pass rate unchanged (50% then, 50% now)');
+    expect(lines).toContain('No case changed between passing and not passing.');
+  });
+
+  it('points to --baseline when none was given', () => {
+    expect(renderBrief(mixedRun, null)).toContain('No baseline was given.');
+    expect(renderSummary(mixedRun, null)).not.toContain('baseline');
   });
 });

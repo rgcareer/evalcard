@@ -1,13 +1,12 @@
 // evals-brief.md: a one-page summary for the person deciding whether to ship.
 
-import { explainProblems, formatPercent, truncate, usageLines } from './format.js';
-import type { RegressionDelta } from './store.js';
-import type { RunResult } from './types.js';
+import { comparisonLines, explainProblems, formatPercent, truncate, usageLines } from './format.js';
+import type { Comparison, RunResult } from './types.js';
 import { decideVerdict } from './verdict.js';
 
 const MAX_CASES_LISTED = 10;
 
-export function renderBrief(run: RunResult, regression: RegressionDelta): string {
+export function renderBrief(run: RunResult, comparison: Comparison | null): string {
   const verdict = decideVerdict(run.counts);
   const { counts } = run;
   const lines: string[] = [];
@@ -27,22 +26,13 @@ export function renderBrief(run: RunResult, regression: RegressionDelta): string
   for (const line of usageLines(run)) lines.push(`- ${line}`);
   lines.push('');
 
-  lines.push('## Change since last run', '');
-  if (!regression.previous || regression.passRateDelta === null) {
-    lines.push('This is the first recorded run for these cases, so there is nothing to compare.');
+  lines.push('## Change since the baseline', '');
+  if (comparison) {
+    for (const line of comparisonLines(comparison)) lines.push(`- ${line.text}`);
   } else {
-    const points = Math.round(regression.passRateDelta * 1000) / 10;
-    const direction = points > 0 ? `up ${points}` : points < 0 ? `down ${-points}` : 'unchanged, 0';
-    lines.push(`- Pass rate is ${direction} points against the previous run.`);
-    if (regression.newlyFailing.length > 0) {
-      lines.push(`- Passed before, not now: ${regression.newlyFailing.join(', ')}`);
-    }
-    if (regression.newlyPassing.length > 0) {
-      lines.push(`- Fixed since last run: ${regression.newlyPassing.join(', ')}`);
-    }
-    if (regression.newlyFailing.length === 0 && regression.newlyPassing.length === 0) {
-      lines.push('- No case changed between pass and not-pass.');
-    }
+    lines.push(
+      'No baseline was given. To see what changed, pass the results.json of an earlier run as --baseline.',
+    );
   }
   lines.push('');
 

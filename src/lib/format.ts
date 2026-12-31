@@ -1,6 +1,6 @@
 // Small text helpers shared by the terminal summary, the brief and the reports.
 
-import type { CaseResult, RunResult } from './types.js';
+import type { CaseResult, Comparison, RunResult } from './types.js';
 
 /** 0.895 -> "89.5%", 0.9 -> "90%". One decimal, and only when it is needed. */
 export function formatPercent(rate: number): string {
@@ -38,6 +38,40 @@ export function usageLines(run: RunResult): string[] {
     `Tokens, judge (${run.judgeModel}): ${tokens(judge)}`,
     cost,
   ];
+}
+
+export interface ComparisonLine {
+  /** "bad" for regressions, "good" for fixes, so renderers can color them. */
+  tone: 'plain' | 'bad' | 'good';
+  text: string;
+}
+
+/** The comparison with a baseline, in plain words. */
+export function comparisonLines(comparison: Comparison): ComparisonLine[] {
+  const points = Math.round(comparison.passRateDelta * 1000) / 10;
+  const change =
+    points > 0 ? `up ${points} points` : points < 0 ? `down ${-points} points` : 'unchanged';
+  const now = comparison.baselinePassRate + comparison.passRateDelta;
+  const lines: ComparisonLine[] = [
+    {
+      tone: 'plain',
+      text:
+        `Against the baseline run of ${comparison.baselineTimestamp}: pass rate ${change} ` +
+        `(${formatPercent(comparison.baselinePassRate)} then, ${formatPercent(now)} now).`,
+    },
+  ];
+  const list = (tone: ComparisonLine['tone'], label: string, ids: string[]) => {
+    if (ids.length > 0) lines.push({ tone, text: `${label}: ${ids.join(', ')}` });
+  };
+  list('bad', 'Passed in the baseline, not now', comparison.regressed);
+  list('good', 'Fixed since the baseline', comparison.fixed);
+  list('plain', 'New cases', comparison.added);
+  list('plain', 'Cases no longer in the file', comparison.removed);
+  if (comparison.regressed.length === 0 && comparison.fixed.length === 0) {
+    lines.push({ tone: 'plain', text: 'No case changed between passing and not passing.' });
+  }
+  for (const note of comparison.notes) lines.push({ tone: 'plain', text: `Note: ${note}` });
+  return lines;
 }
 
 export function truncate(text: string, max: number): string {

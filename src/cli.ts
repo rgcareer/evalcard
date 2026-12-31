@@ -20,7 +20,12 @@ import {
 } from './lib/recording.js';
 import { renderReport } from './lib/report.js';
 import { DEFAULT_CONCURRENCY, DEFAULT_MAX_TOKENS, runEval } from './lib/runner.js';
-import { appendRun, computeRegression } from './lib/store.js';
+import {
+  buildResultsDocument,
+  compareToBaseline,
+  parseBaseline,
+  serializeResults,
+} from './lib/store.js';
 import { renderSummary } from './lib/terminal.js';
 import { decideVerdict, exitCodeFor } from './lib/verdict.js';
 
@@ -37,8 +42,8 @@ interface RunFlags {
   system?: string;
   record?: string;
   replay?: string;
+  baseline?: string;
   out: string;
-  runs: string;
 }
 
 /** The flags whose values a recording fixes, with how they are spelled on the command line. */
@@ -99,6 +104,13 @@ async function run(casesFile: string, givenFlags: RunFlags, command: Command): P
   const casesPath = resolve(casesFile);
   const cases = parseCases(readTextFile(casesPath, 'cases file'), formatForPath(casesPath));
   const systemPrompt = loadSystemPrompt(casesPath, givenFlags.system);
+
+  // Read before the run, so a bad baseline stops things before any model call,
+  // and so --baseline may point at the results.json this run is about to replace.
+  const baseline =
+    givenFlags.baseline === undefined
+      ? null
+      : parseBaseline(readTextFile(givenFlags.baseline, 'baseline'), givenFlags.baseline);
 
   let flags = givenFlags;
   let client: ModelClient;
@@ -163,24 +175,24 @@ async function run(casesFile: string, givenFlags: RunFlags, command: Command): P
     }
   }
 
-  const runsPath = resolve(flags.runs);
-  const regression = computeRegression(runsPath, result);
+  const comparison = baseline ? compareToBaseline(baseline, result) : null;
+  const document = buildResultsDocument(result, comparison);
 
   const outDir = resolve(flags.out);
   mkdirSync(outDir, { recursive: true });
   const reportPath = join(outDir, 'report.html');
   const briefPath = join(outDir, 'evals-brief.md');
-  writeFileSync(reportPath, renderReport(result, regression), 'utf8');
-  writeFileSync(briefPath, renderBrief(result, regression), 'utf8');
+  const resultsPath = join(outDir, 'results.json');
+  writeFileSync(reportPath, renderReport(result, comparison), 'utf8');
+  writeFileSync(briefPath, renderBrief(result, comparison), 'utf8');
+  writeFileSync(resultsPath, serializeResults(document), 'utf8');
 
   const color = process.stdout.isTTY && !process.env.NO_COLOR;
-  console.log(renderSummary(result, regression, { color }));
-  console.log(`  Report:  ${reportPath}`);
-  console.log(`  Brief:   ${briefPath}`);
+  console.log(renderSummary(result, comparison, { color }));
+  console.log(`  Report:   ${reportPath}`);
+  console.log(`  Brief:    ${briefPath}`);
+  console.log(`  Results:  ${resultsPath}`);
   console.log('');
-
-  // Stored after the comparison, so this run is not compared with itself.
-  appendRun(runsPath, result);
 
   process.exitCode = exitCodeFor(decideVerdict(result.counts).verdict);
 }
@@ -225,8 +237,12 @@ program
   .option('-s, --system <promptOrPath>', 'system prompt of the assistant under test (text or file)')
   .option('--record <file>', 'save every model response of this run to a file')
   .option('--replay <file>', 'answer from a file written by --record instead of calling the API')
-  .option('-o, --out <dir>', 'directory for report.html and evals-brief.md', 'evalcard-out')
-  .option('--runs <path>', 'path to the runs.json history store', 'runs.json')
+  .option('--baseline <file>', 'results.json of an earlier run, to report what changed since')
+  .option(
+    '-o, --out <dir>',
+    'directory for report.html, evals-brief.md and results.json',
+    'evalcard-out',
+  )
   .action((casesFile: string, flags: RunFlags, command: Command) => run(casesFile, flags, command));
 
 program.parseAsync(process.argv).catch((err: unknown) => {

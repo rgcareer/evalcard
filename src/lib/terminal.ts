@@ -1,9 +1,8 @@
 // Plain-text summary for the terminal. Color is used only on a TTY and never
 // when NO_COLOR is set, so piped output stays clean.
 
-import { explainProblems, formatPercent, usageLines } from './format.js';
-import type { RegressionDelta } from './store.js';
-import type { CaseStatus, RunResult } from './types.js';
+import { comparisonLines, explainProblems, formatPercent, usageLines } from './format.js';
+import type { CaseStatus, Comparison, RunResult } from './types.js';
 import { decideVerdict } from './verdict.js';
 
 type Paint = (text: string) => string;
@@ -35,7 +34,7 @@ const STATUS_LABEL: Record<CaseStatus, string> = { pass: 'PASS ', fail: 'FAIL ',
 /** Render the run as text. Pass `color: true` only when writing to a terminal. */
 export function renderSummary(
   run: RunResult,
-  regression: RegressionDelta,
+  comparison: Comparison | null,
   options: { color?: boolean } = {},
 ): string {
   const paint = palette(options.color ?? false);
@@ -67,16 +66,11 @@ export function renderSummary(
       `  ·  ${counts.failed} failed  ·  ${counts.errored} not graded`,
   );
 
-  if (regression.previous && regression.passRateDelta !== null) {
-    const points = Math.round(regression.passRateDelta * 1000) / 10;
-    const delta =
-      points > 0 ? paint.green(`+${points}`) : points < 0 ? paint.red(`${points}`) : '0';
-    lines.push(`  Pass rate vs last run: ${delta} points`);
-    if (regression.newlyFailing.length > 0) {
-      lines.push(`  ${paint.red('Passed before, not now:')} ${regression.newlyFailing.join(', ')}`);
-    }
-    if (regression.newlyPassing.length > 0) {
-      lines.push(`  ${paint.green('Fixed since last run:')} ${regression.newlyPassing.join(', ')}`);
+  if (comparison) {
+    lines.push('');
+    for (const line of comparisonLines(comparison)) {
+      const tone = line.tone === 'bad' ? paint.red : line.tone === 'good' ? paint.green : paint.dim;
+      lines.push(`  ${tone(line.text)}`);
     }
   }
 

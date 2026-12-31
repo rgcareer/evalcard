@@ -1,9 +1,8 @@
 // report.html: every case, its answer and every grade, in one self-contained
 // file. Inline CSS, no scripts, no external assets.
 
-import { formatPercent, usageLines } from './format.js';
-import type { RegressionDelta } from './store.js';
-import type { CaseResult, CaseStatus, RunResult } from './types.js';
+import { comparisonLines, formatPercent, usageLines } from './format.js';
+import type { CaseResult, CaseStatus, Comparison, RunResult } from './types.js';
 import { decideVerdict } from './verdict.js';
 
 function esc(text: string): string {
@@ -90,22 +89,14 @@ function renderCase(result: CaseResult, judgeModel: string): string {
     </details>`;
 }
 
-function renderRegression(regression: RegressionDelta): string {
-  if (!regression.previous || regression.passRateDelta === null) {
-    return '<p class="muted">First recorded run for these cases. Nothing to compare.</p>';
+function renderComparison(comparison: Comparison | null): string {
+  if (!comparison) {
+    return '<p class="muted">No baseline was given. To see what changed, pass the results.json of an earlier run as <code>--baseline</code>.</p>';
   }
-  const points = Math.round(regression.passRateDelta * 1000) / 10;
-  const sign = points > 0 ? '+' : '';
-  const list = (ids: string[]) => ids.map(esc).join(', ');
-  return [
-    `<p>Pass rate ${sign}${points} points against the previous run (${esc(regression.previous.timestamp)}).</p>`,
-    regression.newlyFailing.length
-      ? `<p><span class="no">Passed before, not now:</span> ${list(regression.newlyFailing)}</p>`
-      : '',
-    regression.newlyPassing.length
-      ? `<p><span class="ok">Fixed since last run:</span> ${list(regression.newlyPassing)}</p>`
-      : '',
-  ].join('\n');
+  const cls = { plain: '', bad: ' class="no"', good: ' class="ok"' };
+  return comparisonLines(comparison)
+    .map((line) => `<p${cls[line.tone]}>${esc(line.text)}</p>`)
+    .join('\n    ');
 }
 
 function sameModelNote(run: RunResult): string {
@@ -114,7 +105,7 @@ function sameModelNote(run: RunResult): string {
     : '';
 }
 
-export function renderReport(run: RunResult, regression: RegressionDelta): string {
+export function renderReport(run: RunResult, comparison: Comparison | null): string {
   const verdict = decideVerdict(run.counts);
   const { counts } = run;
   const stat = (value: string, label: string) =>
@@ -220,8 +211,8 @@ export function renderReport(run: RunResult, regression: RegressionDelta): strin
   </section>
 
   <section>
-    <h3>Change since last run</h3>
-    ${renderRegression(regression)}
+    <h3>Change since the baseline</h3>
+    ${renderComparison(comparison)}
   </section>
 
   <section>

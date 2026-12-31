@@ -1,83 +1,115 @@
-// Persist runs to a local runs.json so we can show a regression delta vs the
-// previous run.
+// The results file a run writes, and the comparison against an earlier one.
+//
+// evalcard keeps no hidden history. Each run writes results.json to its output
+// directory. To see what changed, pass an earlier results.json as --baseline.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import type { RunResult, StoredRun } from './types.js';
+import { z } from 'zod';
 
-export interface RegressionDelta {
-  previous: StoredRun | null;
-  passRateDelta: number | null;
-  /** Cases that passed last run but fail now. */
-  newlyFailing: string[];
-  /** Cases that failed last run but pass now. */
-  newlyPassing: string[];
+import { ConfigError } from './errors.js';
+import type { Comparison, RunResult } from './types.js';
+import { decideVerdict, exitCodeFor, type VerdictReport } from './verdict.js';
+
+export const RESULTS_VERSION = 1;
+
+/** What results.json and `--format json` contain: the run, its verdict and the comparison. */
+export interface ResultsDocument extends RunResult {
+  evalcardResults: typeof RESULTS_VERSION;
+  verdict: VerdictReport & { exitCode: 0 | 1 | 2 };
+  /** Null when the run was not given a baseline. */
+  comparison: Comparison | null;
 }
 
-function toStored(run: RunResult): StoredRun {
-  const casePass: Record<string, boolean> = {};
-  for (const r of run.results) casePass[r.case.id] = r.status === 'pass';
+export function buildResultsDocument(
+  run: RunResult,
+  comparison: Comparison | null,
+): ResultsDocument {
+  const verdict = decideVerdict(run.counts);
   return {
-    timestamp: run.timestamp,
-    model: run.model,
-    source: run.source,
-    passRate: run.passRate,
-    passedCount: run.counts.passed,
-    totalCount: run.counts.total,
-    casePass,
+    evalcardResults: RESULTS_VERSION,
+    verdict: { ...verdict, exitCode: exitCodeFor(verdict.verdict) },
+    comparison,
+    ...run,
   };
 }
 
-function readRuns(path: string): StoredRun[] {
-  if (!existsSync(path)) return [];
+export function serializeResults(document: ResultsDocument): string {
+  return `${JSON.stringify(document, null, 2)}\n`;
+}
+
+// Only the fields a comparison reads. Anything else in the file is ignored, so
+// a baseline written by a later version with extra fields still loads.
+const BaselineSchema = z.object({
+  evalcardResults: z.literal(RESULTS_VERSION),
+  timestamp: z.string(),
+  model: z.string(),
+  judgeModel: z.string(),
+  passRate: z.number().min(0).max(1),
+  results: z.array(
+    z.object({
+      case: z.object({ id: z.string() }),
+      status: z.enum(['pass', 'fail', 'error']),
+    }),
+  ),
+});
+
+export type Baseline = z.infer<typeof BaselineSchema>;
+
+/** Parse and validate a results.json to compare against. `path` is used in error messages. */
+export function parseBaseline(text: string, path: string): Baseline {
+  let data: unknown;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'));
-    return Array.isArray(parsed) ? (parsed as StoredRun[]) : [];
+    data = JSON.parse(text);
   } catch {
-    return [];
+    throw new ConfigError(`The baseline at ${path} is not valid JSON.`);
   }
+  const parsed = BaselineSchema.safeParse(data);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const where = issue && issue.path.length > 0 ? ` at ${issue.path.join('.')}` : '';
+    throw new ConfigError(
+      `The file at ${path} is not an evalcard results file this version can read` +
+        `${where}: ${issue?.message ?? 'unexpected shape'}. ` +
+        'A baseline is the results.json written by an earlier run.',
+    );
+  }
+  return parsed.data;
 }
 
-/**
- * Find the most recent prior run for the SAME source file, and compute the
- * delta against the current run. Prior runs from other sources are ignored so
- * the regression comparison is apples-to-apples.
- */
-export function computeRegression(path: string, current: RunResult): RegressionDelta {
-  const runs = readRuns(path);
-  const previous = [...runs].reverse().find((r) => r.source === current.source) ?? null;
+/** What changed between an earlier run and this one, case by case. */
+export function compareToBaseline(baseline: Baseline, run: RunResult): Comparison {
+  const before = new Map(baseline.results.map((r) => [r.case.id, r.status]));
+  const now = new Map(run.results.map((r) => [r.case.id, r.status]));
 
-  if (!previous) {
-    return {
-      previous: null,
-      passRateDelta: null,
-      newlyFailing: [],
-      newlyPassing: [],
-    };
+  const regressed: string[] = [];
+  const fixed: string[] = [];
+  const added: string[] = [];
+  for (const [id, status] of now) {
+    const was = before.get(id);
+    if (was === undefined) added.push(id);
+    else if (was === 'pass' && status !== 'pass') regressed.push(id);
+    else if (was !== 'pass' && status === 'pass') fixed.push(id);
   }
+  const removed = [...before.keys()].filter((id) => !now.has(id));
 
-  const currentPass: Record<string, boolean> = {};
-  for (const r of current.results) currentPass[r.case.id] = r.status === 'pass';
-
-  const newlyFailing: string[] = [];
-  const newlyPassing: string[] = [];
-  for (const id of Object.keys(currentPass)) {
-    const was = previous.casePass[id];
-    const now = currentPass[id];
-    if (was === true && now === false) newlyFailing.push(id);
-    if (was === false && now === true) newlyPassing.push(id);
+  const notes: string[] = [];
+  if (baseline.model !== run.model) {
+    notes.push(`The baseline ran ${baseline.model}; this run ran ${run.model}.`);
+  }
+  if (baseline.judgeModel !== run.judgeModel) {
+    notes.push(
+      `The baseline was judged by ${baseline.judgeModel} and this run by ${run.judgeModel}, ` +
+        'so a change in a rubric result may come from the judge.',
+    );
   }
 
   return {
-    previous,
-    passRateDelta: current.passRate - previous.passRate,
-    newlyFailing,
-    newlyPassing,
+    baselineTimestamp: baseline.timestamp,
+    baselinePassRate: baseline.passRate,
+    passRateDelta: run.passRate - baseline.passRate,
+    regressed,
+    fixed,
+    added,
+    removed,
+    notes,
   };
-}
-
-/** Append the current run to runs.json (keeping history). */
-export function appendRun(path: string, run: RunResult): void {
-  const runs = readRuns(path);
-  runs.push(toStored(run));
-  writeFileSync(path, JSON.stringify(runs, null, 2) + '\n', 'utf8');
 }
