@@ -56,8 +56,9 @@ The rules the parser applies:
 - Every case needs at least one of `must_include`, `must_not_include`, `must_match` or `rubric`. `expected_behavior` alone is not a check.
 - A column evalcard does not know is an error, with a suggestion when the name is close to a real one. To keep your own notes in the file, start the column's name with `#`.
 - Ids must be unique.
+- The file must be UTF-8. From Excel, save it as "CSV UTF-8".
 
-A mistake in the file stops the run before any model call. evalcard lists every problem with its row number and exits with code 2.
+A mistake in the file stops the run before any model call. evalcard lists the problems it finds with their row numbers, the first 20 if there are more, and exits with code 2.
 
 The same cases can be written as YAML, in a file ending `.yaml` or `.yml`:
 
@@ -74,7 +75,9 @@ The same cases can be written as YAML, in a file ending `.yaml` or `.yml`:
   must_match: '\(\d{3}\) \d{3}-\d{4}'
 ```
 
-evalcard reads the assistant's system prompt from a file named `system.txt` next to the cases file, or from `--system`.
+YAML values are read as text, so `5.0` stays `5.0` and `02134` keeps its zero.
+
+evalcard reads the assistant's system prompt from a file named `system.txt` next to the cases file. `--system-file` names a different file, and `--system` gives the prompt as text.
 
 ## What a run reports
 
@@ -82,7 +85,7 @@ Each case ends in one of three states:
 
 - PASS: every text check and every rubric question passed.
 - FAIL: at least one of them did not.
-- ERROR: the case could not be graded. The API call failed, the reply was empty or cut off at the token limit, the model declined to answer, or the judge's reply could not be read. An ERROR is never counted as a pass or as a fail.
+- ERROR: the case could not be graded. The API call failed, the reply was empty or cut off at the token limit, the model declined to answer, or the judge's reply could not be read. An ERROR is never counted as a pass. A case that has already failed a text check stays FAIL when its rubric could not be judged, because it cannot pass either way.
 
 The verdict follows from the counts:
 
@@ -97,7 +100,7 @@ Bad input and usage errors also exit with 2. The pass rate is compared without r
 
 Every run writes three files to `evalcard-out/`, or the directory given with `--out`:
 
-- `report.html`: every case with its input, the reply, each check and the judge's reason for each rubric answer. It is a single file that loads no scripts and makes no network requests.
+- `report.html`: the system prompt, and every case with its input, the reply, each check and the judge's reason for each rubric answer. It is a single file that loads no scripts and makes no network requests.
 - `evals-brief.md`: a one-page summary with the verdict and the cases that need attention.
 - `results.json`: the whole run as data.
 
@@ -105,7 +108,7 @@ Every run writes three files to `evalcard-out/`, or the directory given with `--
 
 The text checks are exact. Rubric questions are answered by a second model, the judge. By default the assistant runs on `claude-sonnet-5-6` and the judge on `claude-opus-5-6`. Use a different model for the judge than for the assistant, so the grade does not come from the model that wrote the reply. If you set both to the same model, evalcard prints a note and runs anyway.
 
-The judge receives the user's message, the expected behavior, the assistant's reply and the rubric questions. It returns, for each question, a short reason and then a yes or no. evalcard requests the judge's reply as schema-constrained JSON and checks it again on arrival. If the reply is cut off, is not valid JSON, or skips, repeats or invents a question, the case is reported as an ERROR.
+The judge receives the user's message, the expected behavior, the assistant's reply and the rubric questions. It returns, for each question, a short reason and then a yes or no. evalcard requests the judge's reply as schema-constrained JSON and checks it again on arrival. If the reply is cut off, is not valid JSON, or skips, repeats or invents a question, the rubric counts as not judged and the case is an ERROR, unless a text check has already failed it.
 
 The judge is a language model and can be wrong in either direction. evalcard does not measure how often. Reports name the judge model and print its reason next to every answer, so read the reasons before acting on a rubric result, and use a text check for anything that has to be exact.
 
@@ -117,30 +120,30 @@ Usage: evalcard run [options] <casesFile>
 Run a cases file (.csv or .yaml) against a model and write the reports.
 
 Arguments:
-  casesFile                    path to a .csv or .yaml file of test cases
+  casesFile              path to a .csv or .yaml file of test cases
 
 Options:
-  -m, --model <model>          model id of the assistant under test (default:
-                               "claude-sonnet-5-6")
-  --judge-model <model>        model id that grades rubric criteria; use a
-                               different model than --model (default:
-                               "claude-opus-5-6")
-  --max-tokens <n>             output token limit for each answer from the
-                               assistant under test (default: 4096)
-  --concurrency <n>            how many cases to run at once (default: 4)
-  -q, --quiet                  do not print a progress line per case
-  -s, --system <promptOrPath>  system prompt of the assistant under test (text
-                               or file)
-  --record <file>              save every model response of this run to a file
-  --replay <file>              answer from a file written by --record instead of
-                               calling the API
-  --baseline <file>            results.json of an earlier run, to report what
-                               changed since
-  --format <format>            what to print on stdout (choices: "text", "json",
-                               "junit", default: "text")
-  -o, --out <dir>              directory for report.html, evals-brief.md and
-                               results.json (default: "evalcard-out")
-  -h, --help                   display help for command
+  -m, --model <model>    model id of the assistant under test (default:
+                         "claude-sonnet-5-6")
+  --judge-model <model>  model id that grades rubric criteria; use a different
+                         model than --model (default: "claude-opus-5-6")
+  --max-tokens <n>       output token limit for each answer from the assistant
+                         under test (default: 4096)
+  --concurrency <n>      how many cases to run at once (default: 4)
+  -q, --quiet            do not print a progress line per case
+  -s, --system <text>    system prompt of the assistant under test
+  --system-file <file>   read the system prompt from a file (default: system.txt
+                         beside the cases file, if any)
+  --record <file>        save every model response of this run to a file
+  --replay <file>        answer from a file written by --record instead of
+                         calling the API
+  --baseline <file>      results.json of an earlier run, to report what changed
+                         since
+  --format <format>      what to print on stdout (choices: "text", "json",
+                         "junit", default: "text")
+  -o, --out <dir>        directory for report.html, evals-brief.md and
+                         results.json (default: "evalcard-out")
+  -h, --help             display help for command
 ```
 
 ### Record and replay
@@ -150,7 +153,7 @@ npx evalcard run cases.csv --record recording.json
 npx evalcard run cases.csv --replay recording.json
 ```
 
-The first command runs live and saves every model response. The second grades from that file and needs no credentials. Each response is stored under a hash of the full request, so if you edit a case or the system prompt afterwards, the replay has no response for the changed request and reports that case as an ERROR. A replay runs with the models the recording was made with.
+The first command runs live and saves every model response. The second grades from that file and needs no credentials. Each response is stored under a hash of the full request, so if you edit a case or the system prompt afterwards, the changed request has no stored response and the old one is never used for it. That case ends in ERROR, or stays FAIL if a text check already failed it. A replay runs with the models the recording was made with.
 
 ### Compare with an earlier run
 

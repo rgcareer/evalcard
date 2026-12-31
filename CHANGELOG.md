@@ -7,9 +7,12 @@ This release changes results that 0.1.0 reported, so a run can give a different 
 ### Changed
 
 - Any failed case blocks SHIP, whether it failed a text check or a rubric criterion. Earlier code could print SHIP above a list of failed cases. The pass rate is compared unrounded.
-- A case that could not be graded is reported as ERROR, separately from FAIL: an API error, an answer cut off at the token limit, a refusal, or a judge reply that could not be read. A run with any ERROR ends with NO VERDICT.
+- A case that could not be graded is reported as ERROR, separately from FAIL: an API error, an answer cut off at the token limit, a refusal, or a judge reply that could not be read. A run with any ERROR ends with NO VERDICT. A case that failed a text check stays FAIL when its rubric could not be judged.
 - Mistakes in the cases file stop the run and name the row: an unknown column, a case with no checks, an invalid regular expression, an unterminated quote, a duplicate id. In 0.1.0 an unknown column was ignored.
 - `must_match` is one regular expression per cell. It is no longer split on `|`.
+- YAML values are read as text. `5.0` is the phrase `5.0`, not the number 5.
+- `--system` is always the prompt text. A file is given with `--system-file`; a path that does not exist is an error. In 0.1.0 `--system` took either, and a mistyped path was sent as the prompt.
+- A cases file that is not UTF-8 is rejected.
 - Exit codes: 0 for SHIP, 1 for FIX FIRST or DON'T SHIP, 2 for NO VERDICT and for bad input or usage.
 - The default models are `claude-sonnet-5-6` for the assistant and `claude-opus-5-6` for the judge.
 - Requires Node 22.12 or later.
