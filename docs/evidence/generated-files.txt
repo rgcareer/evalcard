@@ -1,7 +1,0 @@
-evalcard sample eval (mock mode) - generated artifacts
-
-Command: npx tsx src/cli.ts run examples/support-bot/cases.csv --mock
-
-Produced:
-  examples/support-bot/report/report.html     HTML report card (pass rate, per-case detail, regression delta)
-  examples/support-bot/report/evals-brief.md  exec-safe Evals Brief (ship / fix-first / don't-ship)

@@ -21,8 +21,6 @@ You get three things: a **terminal summary**, an **HTML report card**
 (`report.html` — open it in any browser), and **`evals-brief.md`** — a plain-English
 verdict (**ship / fix-first / don't-ship**) an exec can read in 30 seconds.
 
-![report card screenshot](docs/evidence/report-card-screenshot.png)
-
 ---
 
 ## Why this exists
