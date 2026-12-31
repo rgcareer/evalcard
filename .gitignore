@@ -3,7 +3,6 @@ dist/
 evalcard-out/
 .env
 .env.*
-!.env.example
 runs.json
 *.local
 *.log

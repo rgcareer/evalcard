@@ -24,5 +24,23 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm run build
+      # Builds first, then runs the unit tests and the tests that spawn dist/cli.js.
       - run: npm test
+
+      - name: Replay the bundled example with the built CLI
+        # Exit code 1 means the example assistant failed a case, which is a
+        # valid result. 2 means the replay itself broke.
+        run: |
+          code=0
+          node dist/cli.js run examples/support-bot/cases.csv --replay examples/support-bot/recording.json || code=$?
+          test "$code" -le 1
+
+      - name: Install the packed tarball in an empty project and use it
+        run: |
+          npm pack --silent
+          mkdir "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          npm init --yes > /dev/null
+          npm install "$GITHUB_WORKSPACE"/evalcard-*.tgz
+          test "$(npx evalcard --version)" = "$(node -p "require('$GITHUB_WORKSPACE/package.json').version")"
+          node --input-type=module -e "import { decideVerdict } from 'evalcard'; console.log(decideVerdict({ total: 1, passed: 1, failed: 0, errored: 0 }).headline)"
