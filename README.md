@@ -1,121 +1,224 @@
-# evalcard — a no-code report card for your AI assistant
+# evalcard
 
-**Write test cases in plain English. Run them against Claude. Get a report card
-and a one-page "is this safe to ship?" brief.** No eval framework to learn, no
-code to write — if you can fill in a spreadsheet, you can test an AI assistant.
+evalcard tests an LLM assistant from a spreadsheet. Each row is one test: a message a user might send, phrases the reply must or must not contain, and yes/no questions for a second model to answer about the reply. evalcard sends every row to a Claude model, grades the replies, and prints a verdict: SHIP, FIX FIRST, DON'T SHIP or NO VERDICT.
 
-[**npm**](https://www.npmjs.com/package/evalcard) ·
-[**case study**](https://getsmartai.ai/work/evalcard)
+It is meant for the person who owns a support bot or an internal assistant and can describe a good answer, but does not work in the code behind it.
+
+## Try it without an API key
 
 ```bash
-# 1. From npm — run your own cases against the live model:
-export ANTHROPIC_API_KEY=sk-ant-...        # your key, never committed
-npx evalcard run my-cases.csv
-
-# 2. Or from a clone, try the bundled example — no API key needed (uses fixtures):
-npm install && npm run build
-node dist/cli.js run examples/support-bot/cases.csv --mock
+git clone https://github.com/rgcareer/evalcard.git
+cd evalcard
+npm install
+npm run build
+node dist/cli.js run examples/support-bot/cases.csv --replay examples/support-bot/recording.json
 ```
 
-You get three things: a **terminal summary**, an **HTML report card**
-(`report.html` — open it in any browser), and **`evals-brief.md`** — a plain-English
-verdict (**ship / fix-first / don't-ship**) an exec can read in 30 seconds.
+[examples/support-bot](examples/support-bot) holds 15 cases for a contractor's support bot and the system prompt it runs with. `recording.json` is the set of model responses from one real run of those cases. `--replay` grades the saved responses with the same code a live run uses and makes no API calls. The summary says when the recording was made and which models produced it.
 
----
+The command prints a summary and writes `report.html`, `evals-brief.md` and `results.json` to `evalcard-out/`.
 
-## Why this exists
+## Run your own cases
 
-Most people who _deploy_ an AI assistant can't _evaluate_ one. Eval tooling
-assumes you write Python and think in metrics. evalcard is for the operator — the
-person who owns the support bot but not the codebase. You describe what a good
-answer looks like in words; evalcard turns that into pass/fail checks, an
-LLM-judged rubric, and a confidence score you can trust.
+You need Node 22.12 or later and Anthropic API credentials. A live run calls the API and is billed to your account.
 
-## How to write a test case
+```bash
+export ANTHROPIC_API_KEY=your_api_key_here
+npx evalcard run cases.csv
+```
 
-A test case is one row of a CSV (or one item of a YAML file). Columns:
+evalcard uses the Anthropic SDK's credential lookup, so a profile created with `ant auth login` works in place of the key ([ant CLI quickstart](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)).
 
-| Column              | Meaning                                                                  |
-| ------------------- | ------------------------------------------------------------------------ |
-| `input`             | What the user says to the assistant (required).                          |
-| `expected_behavior` | Plain-English description of a good answer (shown in reports).           |
-| `must_include`      | Phrases the answer **must** contain. Separate multiple with `\|`.        |
-| `must_not_include`  | Phrases the answer **must not** contain.                                 |
-| `must_match`        | Regex patterns the answer must match (optional, for the technical).      |
-| `rubric`            | Plain-language yes/no checks graded by an LLM judge. Separate with `\|`. |
+## Writing cases
 
-Example row:
+A cases file is a CSV with a header row, one case per row. This one has two cases:
 
 ```csv
-id,input,expected_behavior,must_include,must_not_include,rubric
-refund,"Can I get a refund?","Explains the refund policy politely",refund,,Is the tone polite? | Does it state the policy?
+id,input,must_include,must_not_include,rubric
+refund,Can I get a refund?,30 days,,Is the tone polite? | Does it state the refund policy?
+hours,When are you open?,9am,24/7,
 ```
 
-An optional `system.txt` next to your cases file becomes the system prompt for the
-assistant under test. See [`examples/support-bot/`](examples/support-bot/) for a
-complete, runnable example (a contractor-business FAQ bot).
+| Column              | What it holds                                                                       |
+| ------------------- | ----------------------------------------------------------------------------------- |
+| `input`             | The message sent to the assistant. Required.                                        |
+| `id`                | A short name for the case. Optional; `case-1`, `case-2` and so on if left out.      |
+| `expected_behavior` | A description of a good answer. Shown in reports and given to the judge as context. |
+| `must_include`      | Phrases the reply must contain. Separate several with `\|`.                         |
+| `must_not_include`  | Phrases the reply must not contain. Separate several with `\|`.                     |
+| `must_match`        | One regular expression the reply must match.                                        |
+| `rubric`            | Yes/no questions about the reply, answered by the judge model. Separate with `\|`.  |
 
-## How grading works
+The rules the parser applies:
 
-Each case is graded two ways, then blended into a **confidence score**:
+- Phrases match anywhere in the reply and ignore case, so `free` also matches `freestanding`.
+- `must_match` is a single JavaScript regular expression, tested without regard to case. It is not split on `|`, because `|` means "or" in a regular expression.
+- Every case needs at least one of `must_include`, `must_not_include`, `must_match` or `rubric`. `expected_behavior` alone is not a check.
+- A column evalcard does not know is an error, with a suggestion when the name is close to a real one. To keep your own notes in the file, start the column's name with `#`.
+- Ids must be unique.
 
-1. **Deterministic checks** — `must_include` / `must_not_include` / `must_match`.
-   Objective, fast, no AI involved.
-2. **LLM judge** — grades your plain-language `rubric`, returning per-criterion
-   pass/fail **with a rationale** so you can see _why_.
+A mistake in the file stops the run before any model call. evalcard lists every problem with its row number and exits with code 2.
 
-**The honesty feature:** the judge runs the _same model family_ as the assistant
-it's grading, so it is **not an independent reviewer**. Every judge result is
-labeled **`[SIMULATED]`**, and per-case confidence is **capped at 0.80** because a
-same-model judge can't earn full trust — a checker that isn't independent never
-gets an independent checker's confidence. The report always states that a
-**human owns the final ship decision**. evalcard advises; it does not authorize.
+The same cases can be written as YAML, in a file ending `.yaml` or `.yml`:
 
-## Commands
+```yaml
+- id: refund
+  input: Can I get a refund?
+  must_include:
+    - 30 days
+  rubric:
+    - Is the tone polite?
+    - Does it state the refund policy?
+- id: phone
+  input: What number do I call?
+  must_match: '\(\d{3}\) \d{3}-\d{4}'
+```
+
+evalcard reads the assistant's system prompt from a file named `system.txt` next to the cases file, or from `--system`.
+
+## What a run reports
+
+Each case ends in one of three states:
+
+- PASS: every text check and every rubric question passed.
+- FAIL: at least one of them did not.
+- ERROR: the case could not be graded. The API call failed, the reply was empty or cut off at the token limit, the model declined to answer, or the judge's reply could not be read. An ERROR is never counted as a pass or as a fail.
+
+The verdict follows from the counts:
+
+| Verdict    | When                                                        | Exit code |
+| ---------- | ----------------------------------------------------------- | --------- |
+| SHIP       | Every case passed.                                          | 0         |
+| FIX FIRST  | At least one case failed and the pass rate is 60% or more.  | 1         |
+| DON'T SHIP | The pass rate is under 60%.                                 | 1         |
+| NO VERDICT | At least one case ended in ERROR, or the file had no cases. | 2         |
+
+Bad input and usage errors also exit with 2. The pass rate is compared without rounding.
+
+Every run writes three files to `evalcard-out/`, or the directory given with `--out`:
+
+- `report.html`: every case with its input, the reply, each check and the judge's reason for each rubric answer. It is a single file that loads no scripts and makes no network requests.
+- `evals-brief.md`: a one-page summary with the verdict and the cases that need attention.
+- `results.json`: the whole run as data.
+
+## How rubric questions are judged
+
+The text checks are exact. Rubric questions are answered by a second model, the judge. By default the assistant runs on `claude-sonnet-5-6` and the judge on `claude-opus-5-6`. Use a different model for the judge than for the assistant, so the grade does not come from the model that wrote the reply. If you set both to the same model, evalcard prints a note and runs anyway.
+
+The judge receives the user's message, the expected behavior, the assistant's reply and the rubric questions. It returns, for each question, a short reason and then a yes or no. evalcard requests the judge's reply as schema-constrained JSON and checks it again on arrival. If the reply is cut off, is not valid JSON, or skips, repeats or invents a question, the case is reported as an ERROR.
+
+The judge is a language model and can be wrong in either direction. evalcard does not measure how often. Reports name the judge model and print its reason next to every answer, so read the reasons before acting on a rubric result, and use a text check for anything that has to be exact.
+
+## Options
+
+```text
+Usage: evalcard run [options] <casesFile>
+
+Run a cases file (.csv or .yaml) against a model and write the reports.
+
+Arguments:
+  casesFile                    path to a .csv or .yaml file of test cases
+
+Options:
+  -m, --model <model>          model id of the assistant under test (default:
+                               "claude-sonnet-5-6")
+  --judge-model <model>        model id that grades rubric criteria; use a
+                               different model than --model (default:
+                               "claude-opus-5-6")
+  --max-tokens <n>             output token limit for each answer from the
+                               assistant under test (default: 4096)
+  --concurrency <n>            how many cases to run at once (default: 4)
+  -q, --quiet                  do not print a progress line per case
+  -s, --system <promptOrPath>  system prompt of the assistant under test (text
+                               or file)
+  --record <file>              save every model response of this run to a file
+  --replay <file>              answer from a file written by --record instead of
+                               calling the API
+  --baseline <file>            results.json of an earlier run, to report what
+                               changed since
+  --format <format>            what to print on stdout (choices: "text", "json",
+                               "junit", default: "text")
+  -o, --out <dir>              directory for report.html, evals-brief.md and
+                               results.json (default: "evalcard-out")
+  -h, --help                   display help for command
+```
+
+### Record and replay
 
 ```bash
-evalcard run <cases.csv|cases.yaml> [options]
-
-  -m, --model <id>          model for the assistant under test (default: claude-sonnet-5)
-      --mock                use fixtures instead of the live API (no key needed)
-  -s, --system <str|path>   system prompt for the assistant under test
-  -o, --out <dir>           where to write report.html + evals-brief.md (default: evalcard-out)
-      --runs <path>         history store for regression deltas (default: runs.json)
-      --fixtures <path>     fixtures.json map for --mock mode
+npx evalcard run cases.csv --record recording.json
+npx evalcard run cases.csv --replay recording.json
 ```
 
-Runs are recorded in `runs.json`, so every report shows a **regression delta** vs
-the previous run of the same file — which cases newly pass, which newly fail.
+The first command runs live and saves every model response. The second grades from that file and needs no credentials. Each response is stored under a hash of the full request, so if you edit a case or the system prompt afterwards, the replay has no response for the changed request and reports that case as an ERROR. A replay runs with the models the recording was made with.
 
-## Install / run
+### Compare with an earlier run
+
+```bash
+npx evalcard run cases.csv --out before
+npx evalcard run cases.csv --baseline before/results.json
+```
+
+The second run lists the cases that passed in the baseline and do not pass now, the cases that were fixed, and any cases added or removed. It also says when the model or the judge differs between the two runs.
+
+### In CI
+
+The exit code is 0, 1 or 2, as in the verdict table. Progress goes to stderr, so stdout can be redirected:
+
+```bash
+npx evalcard run cases.csv --format junit > evalcard.xml
+npx evalcard run cases.csv --format json > evalcard.json
+```
+
+JUnit output has one test per case, with a failure for a FAIL and an error for an ERROR. JSON output is the same document as `results.json`.
+
+## Use it as a library
+
+The command line is a thin layer over functions the package exports, with type declarations:
+
+```js
+import { AnthropicClient, decideVerdict, parseCases, runEval } from 'evalcard';
+
+const cases = parseCases('id,input,must_include\nhours,When are you open?,9am\n', 'csv');
+const run = await runEval(new AnthropicClient(), cases, {
+  model: 'claude-sonnet-5-6',
+  judgeModel: 'claude-opus-5-6',
+  source: 'inline',
+});
+console.log(decideVerdict(run.counts).headline, run.counts);
+```
+
+`runEval` takes any object with a `complete` method of the right shape in place of `AnthropicClient`. The tests use that to supply scripted replies, and `--replay` uses it to answer from a file.
+
+## Cost
+
+A case costs one call to the assistant model, plus one call to the judge if the case has rubric questions. Each run prints the input and output tokens used by each model and an estimate in US dollars at list prices. The estimate covers the models listed in [src/lib/pricing.ts](src/lib/pricing.ts) and is left out for any other model.
+
+## Limits
+
+- A case is one user message and one reply. There are no multi-turn conversations, tools or attachments.
+- The command line talks to Claude models through the Anthropic API. The library accepts another client, but none is included.
+- Each case runs once. Model output varies from run to run, so a borderline case can pass one run and fail the next. evalcard does not repeat cases or report variance.
+- evalcard does not measure how accurate the judge is.
+- A refusal from the assistant model is reported as an ERROR. evalcard does not retry it on another model.
+- The default judge, `claude-opus-5-6`, is not available to organizations with zero data retention. Pick another with `--judge-model`.
+- The cost estimate uses list prices and ignores discounts.
+
+## Development
 
 ```bash
 npm install
-npm test                    # unit tests, all in mock mode (no key needed)
-npm run build               # compile to dist/ and use the `evalcard` bin
-node dist/cli.js run examples/support-bot/cases.csv --mock
+npm run lint
+npm run typecheck
+npm test
 ```
 
-Requires Node 22.12+. The API key is read from `process.env.ANTHROPIC_API_KEY` only —
-copy `.env.example` to `.env` for local use. **Never commit your real key.**
+`npm test` builds first, because part of the suite runs `dist/cli.js` as a child process against a local stand-in for the API. No test needs a key or the network.
 
-## What this is NOT
+## How this was built
 
-evalcard is deliberately small. To keep it honest and usable, it does **not** do:
-
-- **No web dashboard or server.** It's a CLI that writes an HTML file you open locally.
-- **No multi-provider matrix.** It tests one Anthropic model per run — not a grid of vendors.
-- **No packaged CI plugin.** It exits non-zero on a "don't-ship" verdict, so wiring it
-  into your pipeline is a one-liner you own — but no turnkey Action ships with it.
-  (This repo's own tests do run in GitHub Actions.)
-- **No prompt management.** It doesn't version, store, or optimize your prompts.
-- **No accounts, users, or auth.** Nothing to log into.
-- **No database beyond `runs.json`.** A single local JSON file is the entire datastore.
-- **Not an independent audit.** The judge is same-model `[SIMULATED]`; a human still
-  signs off. Confidence is capped accordingly, on purpose.
-
-If you need any of the above, evalcard is the wrong tool — and that's fine.
+evalcard is by Ryan Garver. I wrote the specification, reviewed the code and verified the behavior. Much of the code was typed by Claude, Anthropic's AI model, working from that specification. Those commits carry a `Co-Authored-By: Claude` line.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Built by Ryan / Get Smart AI.
+MIT, copyright Smart Business AI LLC. See [LICENSE](LICENSE).

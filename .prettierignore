@@ -2,4 +2,3 @@ dist/
 evalcard-out/
 package-lock.json
 examples/
-test/fixtures/

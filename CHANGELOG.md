@@ -6,8 +6,7 @@ This release changes results that 0.1.0 reported, so a run can give a different 
 
 ### Changed
 
-- A failed rubric criterion now fails its case. In 0.1.0 only the text checks counted, so a case could fail the judge and still pass.
-- Any failed case blocks SHIP. The pass rate is compared unrounded.
+- Any failed case blocks SHIP, whether it failed a text check or a rubric criterion. Earlier code could print SHIP above a list of failed cases. The pass rate is compared unrounded.
 - A case that could not be graded is reported as ERROR, separately from FAIL: an API error, an answer cut off at the token limit, a refusal, or a judge reply that could not be read. A run with any ERROR ends with NO VERDICT.
 - Mistakes in the cases file stop the run and name the row: an unknown column, a case with no checks, an invalid regular expression, an unterminated quote, a duplicate id. In 0.1.0 an unknown column was ignored.
 - `must_match` is one regular expression per cell. It is no longer split on `|`.
@@ -26,6 +25,6 @@ This release changes results that 0.1.0 reported, so a run can give a different 
 
 ### Removed
 
-- `--mock` and the simulated judge. Use `--replay` with a recording instead.
+- `--mock`, `--fixtures` and the simulated judge. Use `--replay` with a recording instead.
 - The `runs.json` history and `--runs`. Use `--baseline`.
 - The confidence score. It was a fixed formula, not a measurement.

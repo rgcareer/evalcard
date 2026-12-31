@@ -4,7 +4,7 @@
   "description": "Spreadsheet-driven evals for LLM assistants: write test cases as rows, run them against a Claude model, get pass, fail or error per case and a ship verdict.",
   "type": "module",
   "license": "MIT",
-  "author": "Ryan (Get Smart AI)",
+  "author": "Ryan Garver",
   "files": [
     "dist",
     "README.md",
