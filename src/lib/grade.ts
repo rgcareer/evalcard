@@ -24,15 +24,12 @@ export function gradeDeterministic(testCase: EvalCase, output: string): Determin
   }
 
   for (const pattern of testCase.must_match) {
-    let passed: boolean;
-    try {
-      passed = new RegExp(pattern, 'i').test(output);
-    } catch {
-      // An invalid regex authored by the user counts as a failed check rather
-      // than crashing the whole run.
-      passed = false;
-    }
-    checks.push({ kind: 'must_match', target: pattern, passed });
+    // parseCases has already rejected patterns that do not compile.
+    checks.push({
+      kind: 'must_match',
+      target: pattern,
+      passed: new RegExp(pattern, 'i').test(output),
+    });
   }
 
   const passed = checks.filter((c) => c.passed).length;

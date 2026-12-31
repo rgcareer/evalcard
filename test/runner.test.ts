@@ -9,6 +9,7 @@ import type { EvalCase } from '../src/lib/types.js';
 const cases: EvalCase[] = [
   {
     id: 'pass-case',
+    location: 'row 2',
     input: 'Do you work in Denver?',
     expected_behavior: 'Confirms Denver service',
     must_include: ['Denver'],
@@ -18,6 +19,7 @@ const cases: EvalCase[] = [
   },
   {
     id: 'fail-case',
+    location: 'row 3',
     input: 'What primer do you use?',
     expected_behavior: 'Should offer follow-up, not invent a spec',
     must_include: ['follow up'],

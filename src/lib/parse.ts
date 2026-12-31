@@ -1,261 +1,345 @@
-// Parse test cases from CSV or YAML.
-// Deliberately dependency-free: we ship a small CSV reader and a small YAML
-// subset reader so a non-technical user can author cases in either format
-// without us pulling in a heavy parser. The supported YAML subset is documented
-// in the README and is enough for a flat list of cases.
+// Read test cases from CSV or YAML and validate them.
+//
+// Anything that would make a case grade differently from what its author meant
+// is reported as a ConfigError: an unknown column, a case with no checks, an
+// invalid regex, a duplicate id. A typo must never turn into a passing case.
 
+import { CsvError, parse as parseCsvRecords } from 'csv-parse/sync';
+import { parse as parseYamlDocument, YAMLParseError } from 'yaml';
+
+import { ConfigError } from './errors.js';
 import type { EvalCase, RubricCriterion } from './types.js';
 
-/** Split a list field written as "a | b | c" or a YAML/CSV cell into trimmed parts. */
-export function splitList(raw: string | undefined): string[] {
-  if (!raw) return [];
-  return raw
-    .split('|')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
+export type CasesFormat = 'csv' | 'yaml';
+
+const COLUMNS = [
+  'id',
+  'input',
+  'expected_behavior',
+  'must_include',
+  'must_not_include',
+  'must_match',
+  'rubric',
+] as const;
+type Column = (typeof COLUMNS)[number];
+
+/** A loosely typed case before validation: one CSV row or one YAML list item. */
+interface RawCase {
+  /** Where it sits in the file, e.g. "row 4" or "case 2". */
+  location: string;
+  fields: Partial<Record<Column, unknown>>;
 }
 
-function toRubric(raw: string | undefined): RubricCriterion[] {
-  return splitList(raw).map((text, i) => ({ id: `c${i + 1}`, text }));
-}
-
-/** Normalize a loosely-typed row object into a validated EvalCase. */
-function rowToCase(row: Record<string, string>, index: number): EvalCase {
-  const input = (row.input ?? '').trim();
-  if (!input) {
-    throw new Error(`Case #${index + 1} is missing an "input" column. Every case needs an input.`);
-  }
-  return {
-    id: (row.id ?? '').trim() || `case-${index + 1}`,
-    input,
-    expected_behavior: (row.expected_behavior ?? '').trim(),
-    must_include: splitList(row.must_include),
-    must_not_include: splitList(row.must_not_include),
-    must_match: splitList(row.must_match),
-    rubric: toRubric(row.rubric),
-  };
-}
-
-/* ----------------------------- CSV ----------------------------- */
-
-/**
- * Minimal RFC-4180-ish CSV parser: handles quoted fields, escaped quotes ("")
- * inside quotes, commas and newlines inside quotes, and CRLF line endings.
- */
-export function parseCsv(text: string): Record<string, string>[] {
-  const rows: string[][] = [];
-  let field = '';
-  let record: string[] = [];
-  let inQuotes = false;
-
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (inQuotes) {
-      if (ch === '"') {
-        if (text[i + 1] === '"') {
-          field += '"';
-          i++;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        field += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ',') {
-      record.push(field);
-      field = '';
-    } else if (ch === '\n' || ch === '\r') {
-      // End of record on \n; swallow the \n of a \r\n pair.
-      if (ch === '\r' && text[i + 1] === '\n') i++;
-      record.push(field);
-      field = '';
-      rows.push(record);
-      record = [];
-    } else {
-      field += ch;
-    }
-  }
-  // Flush trailing field/record if the file didn't end with a newline.
-  if (field.length > 0 || record.length > 0) {
-    record.push(field);
-    rows.push(record);
-  }
-
-  const nonEmpty = rows.filter((r) => r.some((c) => c.trim().length > 0));
-  if (nonEmpty.length === 0) return [];
-
-  const header = (nonEmpty[0] ?? []).map((h) => h.trim());
-  return nonEmpty.slice(1).map((cols) => {
-    const obj: Record<string, string> = {};
-    header.forEach((key, idx) => {
-      obj[key] = cols[idx] ?? '';
-    });
-    return obj;
-  });
-}
-
-/* ----------------------------- YAML ----------------------------- */
-
-/**
- * Minimal YAML reader for a flat list of cases. Supported shape:
- *
- *   - id: greeting
- *     input: "Hi there"
- *     expected_behavior: Greets the user warmly
- *     must_include: [hello, hi]
- *     must_not_include: []
- *     rubric:
- *       - Is the tone friendly?
- *       - Does it offer help?
- *
- * We support: top-level list items (`- key: value`), scalar values (quoted or
- * bare), inline flow lists (`[a, b]`), and block lists under a key (`  - item`).
- * Nested maps beyond this are intentionally NOT supported — cases are flat.
- */
-export function parseYaml(text: string): Record<string, string>[] {
-  const lines = text.split(/\r?\n/);
-  const records: Record<string, string>[] = [];
-  let current: Record<string, string> | null = null;
-  // When we're accumulating a block list under a key, remember which key and
-  // at what indent the "- " items live.
-  let listKey: string | null = null;
-  let listIndent = -1;
-  let listItems: string[] = [];
-
-  const flushList = () => {
-    if (current && listKey) {
-      current[listKey] = listItems.join(' | ');
-    }
-    listKey = null;
-    listIndent = -1;
-    listItems = [];
-  };
-
-  const stripComment = (s: string): string => {
-    // Remove a trailing "# comment" that isn't inside quotes. Good enough for
-    // the flat subset we support.
-    let inS = false;
-    let inD = false;
-    for (let i = 0; i < s.length; i++) {
-      const c = s[i];
-      if (c === "'" && !inD) inS = !inS;
-      else if (c === '"' && !inS) inD = !inD;
-      else if (c === '#' && !inS && !inD) return s.slice(0, i);
-    }
-    return s;
-  };
-
-  const unquote = (v: string): string => {
-    const t = v.trim();
-    if (
-      (t.startsWith('"') && t.endsWith('"') && t.length >= 2) ||
-      (t.startsWith("'") && t.endsWith("'") && t.length >= 2)
-    ) {
-      return t.slice(1, -1);
-    }
-    return t;
-  };
-
-  const parseInlineList = (v: string): string => {
-    // "[a, b, c]" -> "a | b | c"
-    const inner = v.trim().slice(1, -1);
-    if (!inner.trim()) return '';
-    return inner
-      .split(',')
-      .map((s) => unquote(s.trim()))
-      .filter((s) => s.length > 0)
-      .join(' | ');
-  };
-
-  for (const rawLine of lines) {
-    const line = stripComment(rawLine).replace(/\s+$/, '');
-    if (!line.trim()) continue;
-
-    const indent = line.length - line.trimStart().length;
-    const trimmed = line.trim();
-
-    // A block-list item belonging to the current key.
-    if (listKey && trimmed.startsWith('- ') && indent > listIndent) {
-      listItems.push(unquote(trimmed.slice(2)));
-      continue;
-    } else if (listKey) {
-      // Any non-matching line ends the block list.
-      flushList();
-    }
-
-    // New top-level case: "- key: value"
-    if (trimmed.startsWith('- ')) {
-      if (current) records.push(current);
-      current = {};
-      const rest = trimmed.slice(2);
-      const colon = rest.indexOf(':');
-      if (colon >= 0) {
-        const key = rest.slice(0, colon).trim();
-        const val = rest.slice(colon + 1).trim();
-        assignKeyValue(current, key, val, indent, parseInlineList, unquote, (k, ind) => {
-          listKey = k;
-          listIndent = ind;
-          listItems = [];
-        });
-      }
-      continue;
-    }
-
-    // "key: value" within the current case.
-    if (current) {
-      const colon = trimmed.indexOf(':');
-      if (colon >= 0) {
-        const key = trimmed.slice(0, colon).trim();
-        const val = trimmed.slice(colon + 1).trim();
-        assignKeyValue(current, key, val, indent, parseInlineList, unquote, (k, ind) => {
-          listKey = k;
-          listIndent = ind;
-          listItems = [];
-        });
-      }
-    }
-  }
-  flushList();
-  if (current) records.push(current);
-  return records;
-}
-
-function assignKeyValue(
-  current: Record<string, string>,
-  key: string,
-  val: string,
-  indent: number,
-  parseInlineList: (v: string) => string,
-  unquote: (v: string) => string,
-  startBlockList: (key: string, indent: number) => void,
-): void {
-  if (val === '') {
-    // Empty value → expect a block list on following lines.
-    startBlockList(key, indent);
-  } else if (val.startsWith('[') && val.endsWith(']')) {
-    current[key] = parseInlineList(val);
-  } else {
-    current[key] = unquote(val);
-  }
-}
-
-/* --------------------------- entry point --------------------------- */
-
-/** Parse an eval file by extension, returning validated cases. */
-export function parseCasesFromString(text: string, format: 'csv' | 'yaml'): EvalCase[] {
-  const rows = format === 'csv' ? parseCsv(text) : parseYaml(text);
-  if (rows.length === 0) {
-    throw new Error('No test cases found in the file.');
-  }
-  return rows.map((row, i) => rowToCase(row, i));
-}
+const MAX_PROBLEMS_SHOWN = 20;
 
 /** Detect the format from a filename. */
-export function formatForPath(path: string): 'csv' | 'yaml' {
+export function formatForPath(path: string): CasesFormat {
   const lower = path.toLowerCase();
   if (lower.endsWith('.csv')) return 'csv';
   if (lower.endsWith('.yaml') || lower.endsWith('.yml')) return 'yaml';
-  throw new Error(`Unsupported file type for "${path}". Use a .csv, .yaml, or .yml file.`);
+  throw new ConfigError(`Unsupported file type for "${path}". Use a .csv, .yaml or .yml file.`);
+}
+
+/**
+ * Parse and validate a cases file. Throws a ConfigError that lists every
+ * problem found, so the author can fix the file in one pass.
+ */
+export function parseCases(text: string, format: CasesFormat): EvalCase[] {
+  const problems: string[] = [];
+  const raw = format === 'csv' ? readCsv(text, problems) : readYaml(text, problems);
+
+  const cases: EvalCase[] = [];
+  const firstSeen = new Map<string, string>();
+  raw.forEach((rawCase, index) => {
+    const parsed = toCase(rawCase, index, problems);
+    const previous = firstSeen.get(parsed.id);
+    if (previous) {
+      problems.push(
+        `${parsed.location}: id "${parsed.id}" is already used by ${previous}. Ids must be unique.`,
+      );
+    } else {
+      firstSeen.set(parsed.id, parsed.location);
+    }
+    cases.push(parsed);
+  });
+
+  if (problems.length === 0 && cases.length === 0) {
+    problems.push('No test cases found in the file.');
+  }
+  if (problems.length > 0) {
+    const shown = problems.slice(0, MAX_PROBLEMS_SHOWN);
+    if (problems.length > shown.length) {
+      shown.push(`... and ${problems.length - shown.length} more.`);
+    }
+    throw new ConfigError(shown);
+  }
+  return cases;
+}
+
+/* ------------------------------- CSV ------------------------------- */
+
+function readCsv(text: string, problems: string[]): RawCase[] {
+  let records: string[][];
+  try {
+    // Blank lines are kept (and skipped below) so that a record's position is
+    // the row number a spreadsheet shows for it.
+    records = parseCsvRecords(text, {
+      bom: true,
+      relax_column_count: true,
+      skip_empty_lines: false,
+    });
+  } catch (err) {
+    if (err instanceof CsvError) {
+      problems.push(describeCsvError(err));
+      return [];
+    }
+    throw err;
+  }
+
+  const isBlank = (record: string[]) => record.every((cell) => cell.trim() === '');
+  const headerIndex = records.findIndex((record) => !isBlank(record));
+  const header = records[headerIndex];
+  if (!header) return [];
+
+  const columns = header.map((name) => resolveColumn(name, problems));
+  COLUMNS.forEach((column) => {
+    if (columns.filter((c) => c === column).length > 1) {
+      problems.push(`Column "${column}" appears more than once in the header row.`);
+    }
+  });
+  if (!columns.includes('input')) {
+    problems.push('The header row has no "input" column. Every case needs an input.');
+  }
+
+  const cases: RawCase[] = [];
+  records.forEach((record, index) => {
+    if (index <= headerIndex || isBlank(record)) return;
+    const location = `row ${index + 1}`;
+    if (record.length !== header.length) {
+      problems.push(
+        `${location} has ${record.length} cells but the header row has ${header.length}. ` +
+          'A cell that contains a comma must be wrapped in double quotes.',
+      );
+      return;
+    }
+    const fields: RawCase['fields'] = {};
+    columns.forEach((column, i) => {
+      if (column) fields[column] = record[i];
+    });
+    cases.push({ location, fields });
+  });
+  return cases;
+}
+
+function describeCsvError(err: CsvError): string {
+  // csv-parse counts the records it finished before the error, header included.
+  const finished = typeof err.records === 'number' ? err.records : 0;
+  const row = `row ${finished + 1}`;
+  switch (err.code) {
+    case 'CSV_QUOTE_NOT_CLOSED':
+      return (
+        `${row}: a cell opens with a double quote that is never closed, ` +
+        'so the rest of the file was read as one cell. Close the quote and run again.'
+      );
+    case 'INVALID_OPENING_QUOTE':
+    case 'CSV_INVALID_CLOSING_QUOTE':
+      return (
+        `${row}: a double quote appears in the middle of a cell. Wrap the whole cell ` +
+        'in double quotes and write each quote inside it twice ("").'
+      );
+    default:
+      return `The CSV could not be read near ${row}: ${err.message}`;
+  }
+}
+
+/* ------------------------------- YAML ------------------------------- */
+
+function readYaml(text: string, problems: string[]): RawCase[] {
+  let doc: unknown;
+  try {
+    doc = parseYamlDocument(text);
+  } catch (err) {
+    if (err instanceof YAMLParseError) {
+      // The first line of the message already carries the line and column.
+      problems.push(`The YAML could not be read: ${err.message.split('\n')[0] ?? err.message}`);
+      return [];
+    }
+    throw err;
+  }
+
+  if (doc === null || doc === undefined) return [];
+  if (!Array.isArray(doc)) {
+    problems.push('The YAML file must be a list of cases, each starting with "- ".');
+    return [];
+  }
+
+  const cases: RawCase[] = [];
+  doc.forEach((item: unknown, index) => {
+    const location = `case ${index + 1}`;
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+      problems.push(`${location} must be a set of "key: value" lines.`);
+      return;
+    }
+    const fields: RawCase['fields'] = {};
+    for (const [key, value] of Object.entries(item)) {
+      const column = resolveColumn(key, problems, location);
+      if (column) fields[column] = value;
+    }
+    cases.push({ location, fields });
+  });
+  return cases;
+}
+
+/* ----------------------------- validation ----------------------------- */
+
+/**
+ * Map a header cell or YAML key to a known column. A name that starts with "#"
+ * is a notes column and is ignored. Anything else that is not recognised is a
+ * problem: a silently ignored "must_inculde" column would remove a check.
+ */
+function resolveColumn(name: string, problems: string[], location?: string): Column | null {
+  const trimmed = name.trim();
+  if (trimmed.startsWith('#')) return null;
+  const normalized = trimmed.toLowerCase().replace(/[\s-]+/g, '_');
+  const match = COLUMNS.find((column) => column === normalized);
+  if (match) return match;
+
+  const where = location ? `${location}: unknown key` : 'Unknown column';
+  const label = trimmed === '' ? '(empty name)' : `"${trimmed}"`;
+  const close = closestColumn(normalized);
+  const hint = close ? ` Did you mean "${close}"?` : ` Known columns: ${COLUMNS.join(', ')}.`;
+  problems.push(`${where} ${label}.${hint}`);
+  return null;
+}
+
+function closestColumn(name: string): Column | null {
+  let best: Column | null = null;
+  let bestDistance = 3; // accept at most two edits
+  for (const column of COLUMNS) {
+    const distance = editDistance(name, column);
+    if (distance < bestDistance) {
+      best = column;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+/** Edit distance in which swapping two neighbouring letters counts as one edit. */
+function editDistance(a: string, b: string): number {
+  const table = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  const get = (i: number, j: number) => table[i]?.[j] ?? 0;
+  const set = (i: number, j: number, value: number) => {
+    const row = table[i];
+    if (row) row[j] = value;
+  };
+  for (let i = 0; i <= a.length; i++) set(i, 0, i);
+  for (let j = 0; j <= b.length; j++) set(0, j, j);
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let value = Math.min(get(i - 1, j) + 1, get(i, j - 1) + 1, get(i - 1, j - 1) + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        value = Math.min(value, get(i - 2, j - 2) + 1);
+      }
+      set(i, j, value);
+    }
+  }
+  return get(a.length, b.length);
+}
+
+function toCase(raw: RawCase, index: number, problems: string[]): EvalCase {
+  const { location, fields } = raw;
+  const text = (column: Column) => scalarText(fields[column], column, location, problems);
+
+  const id = text('id') || `case-${index + 1}`;
+  const where = `${location} (id "${id}")`;
+
+  const input = text('input');
+  if (!input) problems.push(`${where}: input is empty. Every case needs an input.`);
+
+  const must_match = listField(fields.must_match, 'must_match', location, problems, false);
+  for (const pattern of must_match) {
+    try {
+      new RegExp(pattern, 'i');
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      problems.push(`${where}: must_match is not a valid regular expression. ${reason}`);
+    }
+  }
+
+  const testCase: EvalCase = {
+    id,
+    location,
+    input,
+    expected_behavior: text('expected_behavior'),
+    must_include: listField(fields.must_include, 'must_include', location, problems, true),
+    must_not_include: listField(
+      fields.must_not_include,
+      'must_not_include',
+      location,
+      problems,
+      true,
+    ),
+    must_match,
+    rubric: toRubric(listField(fields.rubric, 'rubric', location, problems, true)),
+  };
+
+  const checkCount =
+    testCase.must_include.length +
+    testCase.must_not_include.length +
+    testCase.must_match.length +
+    testCase.rubric.length;
+  if (checkCount === 0) {
+    problems.push(
+      `${where}: no checks. A case with nothing to check would always pass. ` +
+        'Fill in must_include, must_not_include, must_match or rubric.',
+    );
+  }
+  return testCase;
+}
+
+function isScalar(value: unknown): value is string | number | boolean {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
+}
+
+function scalarText(value: unknown, column: Column, location: string, problems: string[]): string {
+  if (value === undefined || value === null) return '';
+  if (isScalar(value)) return String(value).trim();
+  problems.push(`${location}: ${column} must be a single value, not a list or a nested block.`);
+  return '';
+}
+
+/**
+ * Read a list-valued field. A YAML list is taken item by item. A plain string
+ * (every CSV cell is one) is split on "|" when `splitOnPipe` is set; must_match
+ * is never split, because "|" means "or" inside a regular expression.
+ */
+function listField(
+  value: unknown,
+  column: Column,
+  location: string,
+  problems: string[],
+  splitOnPipe: boolean,
+): string[] {
+  if (value === undefined || value === null) return [];
+  let items: string[];
+  if (Array.isArray(value)) {
+    if (!value.every(isScalar)) {
+      problems.push(`${location}: every item in ${column} must be plain text.`);
+      return [];
+    }
+    items = value.map(String);
+  } else if (isScalar(value)) {
+    const text = String(value);
+    items = splitOnPipe ? text.split('|') : [text];
+  } else {
+    problems.push(`${location}: ${column} must be text or a list of text items.`);
+    return [];
+  }
+  return items.map((item) => item.trim()).filter((item) => item.length > 0);
+}
+
+function toRubric(items: string[]): RubricCriterion[] {
+  return items.map((text, i) => ({ id: `c${i + 1}`, text }));
 }

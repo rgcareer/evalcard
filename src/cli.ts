@@ -7,7 +7,8 @@ import { dirname, join, resolve } from 'node:path';
 import { Command } from 'commander';
 
 import { LiveClient, MockClient, type ModelClient } from './lib/client.js';
-import { formatForPath, parseCasesFromString } from './lib/parse.js';
+import { ConfigError } from './lib/errors.js';
+import { formatForPath, parseCases } from './lib/parse.js';
 import { renderBrief } from './lib/brief.js';
 import { renderReport } from './lib/report.js';
 import { runEval } from './lib/runner.js';
@@ -63,7 +64,7 @@ async function doRun(casesFile: string, flags: RunFlags): Promise<void> {
 
   const format = formatForPath(casesPath);
   const text = readFileSync(casesPath, 'utf8');
-  const cases = parseCasesFromString(text, format);
+  const cases = parseCases(text, format);
 
   const systemPrompt = loadSystemPrompt(casesPath, flags.system);
 
@@ -126,7 +127,15 @@ program
   .option('--fixtures <path>', 'path to a fixtures.json map (mock mode only)')
   .action((casesFile: string, opts: RunFlags) => doRun(casesFile, opts));
 
-program.parseAsync(process.argv).catch((err) => {
+program.parseAsync(process.argv).catch((err: unknown) => {
+  if (err instanceof ConfigError) {
+    console.error(
+      `evalcard: ${err.problems.length === 1 ? 'problem' : `${err.problems.length} problems`} with the cases file`,
+    );
+    for (const problem of err.problems) console.error(`  - ${problem}`);
+    process.exitCode = 2;
+    return;
+  }
   console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
   process.exitCode = 1;
 });

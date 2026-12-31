@@ -13,6 +13,7 @@ function passingCase(id: string): CaseResult {
   return {
     case: {
       id,
+      location: 'row 2',
       input: 'q',
       expected_behavior: '',
       must_include: [],

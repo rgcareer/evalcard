@@ -10,6 +10,7 @@ import type { EvalCase, JudgeResult } from '../src/lib/types.js';
 function makeCase(overrides: Partial<EvalCase> = {}): EvalCase {
   return {
     id: 't',
+    location: 'row 2',
     input: 'hello',
     expected_behavior: '',
     must_include: [],
@@ -65,12 +66,6 @@ describe('gradeDeterministic', () => {
     expect(ok.allPassed).toBe(true);
     const bad = gradeDeterministic(makeCase({ must_match: ['\\d{4}'] }), 'no digits here');
     expect(bad.allPassed).toBe(false);
-  });
-
-  it('treats an invalid regex as a failed check, not a crash', () => {
-    const r = gradeDeterministic(makeCase({ must_match: ['('] }), 'anything');
-    expect(r.allPassed).toBe(false);
-    expect(r.total).toBe(1);
   });
 
   it('reports allPassed=true for a case with no checks', () => {

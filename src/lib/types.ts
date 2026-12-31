@@ -11,8 +11,10 @@ export interface RubricCriterion {
 
 /** A single test case authored by a (possibly non-technical) operator. */
 export interface EvalCase {
-  /** Stable id for the case, e.g. "greeting". Auto-assigned from row index if absent. */
+  /** Stable id for the case, e.g. "greeting". Auto-assigned from its position if absent. */
   id: string;
+  /** Where the case sits in its file, for messages: "row 4" (CSV) or "case 2" (YAML). */
+  location: string;
   /** The user input / prompt sent to the model under test. */
   input: string;
   /** Plain-English description of what a good answer looks like (shown in reports). */
@@ -21,7 +23,10 @@ export interface EvalCase {
   must_include: string[];
   /** Substrings that MUST NOT appear in the model output (case-insensitive). */
   must_not_include: string[];
-  /** Regex patterns the output must match (all of them). Optional. */
+  /**
+   * Regular expressions the output must match, each tested case-insensitively
+   * against the whole output. A CSV cell holds one expression; YAML may list several.
+   */
   must_match: string[];
   /** Plain-language rubric criteria graded by the LLM judge. */
   rubric: RubricCriterion[];
