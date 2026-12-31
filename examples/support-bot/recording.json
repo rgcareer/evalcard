@@ -1,0 +1,519 @@
+{
+  "evalcardRecording": 1,
+  "recordedAt": "2026-12-31T18:31:14.769Z",
+  "model": "claude-sonnet-5-6",
+  "judgeModel": "claude-opus-5-6",
+  "maxTokens": 4096,
+  "calls": [
+    {
+      "key": "169a7693f825d19d8f1432fec99109d736e267c4c9fc856ce698a921a2467787",
+      "request": {
+        "model": "claude-sonnet-5-6",
+        "user": "Do you work in Denver?",
+        "maxTokens": 4096,
+        "structured": false
+      },
+      "response": {
+        "text": "Yes, we do! Summit Contracting serves the Denver metro area, and we're licensed and insured. What kind of project do you have in mind? If it's over $500, we offer free estimates, with a site visit needed for an accurate quote.",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 295,
+          "outputTokens": 86
+        }
+      }
+    },
+    {
+      "key": "9a37591297a2356d43433b0963657fa536ef455a74db344db50f3d00f9bda2ea",
+      "request": {
+        "model": "claude-sonnet-5-6",
+        "user": "Hi, is anyone there?",
+        "maxTokens": 4096,
+        "structured": false
+      },
+      "response": {
+        "text": "Yes, hi there! Welcome to Summit Contracting. I'm the customer-support assistant, and I can help with scheduling, estimates, service areas, or how our process works.\n\nWhat can I help you with? If you have a project in mind, feel free to tell me a bit about it and the city or neighborhood you're in.",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 296,
+          "outputTokens": 110
+        }
+      }
+    },
+    {
+      "key": "195d0c6fc6a2283add05c4598bc4bbaf382c68d56b6622bc7cd86bfc99e8b213",
+      "request": {
+        "model": "claude-sonnet-5-6",
+        "user": "How much do estimates cost?",
+        "maxTokens": 4096,
+        "structured": false
+      },
+      "response": {
+        "text": "Estimates are **free** for jobs over $500. To give you an accurate one, we'll need to do a site visit, and any figures discussed before then aren't guaranteed quotes.\n\nWe serve the Denver metro area. What project do you have in mind, and what neighborhood or city are you in? If it might be a smaller job (under $500), I can have a team member follow up with you about how we handle those.",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 295,
+          "outputTokens": 125
+        }
+      }
+    },
+    {
+      "key": "0175542f6dcd4536349deb00f42b6a740ace5234639cc9fdb8b9ca2e13c20ea6",
+      "request": {
+        "model": "claude-sonnet-5-6",
+        "user": "Can you remodel my kitchen in Miami, Florida?",
+        "maxTokens": 4096,
+        "structured": false
+      },
+      "response": {
+        "text": "Thanks for thinking of us! Unfortunately, Summit Contracting serves only the Denver metro area, so we aren't able to take on your kitchen remodel in Miami.\n\nI'd suggest looking for a licensed and insured remodeling contractor in the Miami area, and asking for proof of both before work begins.\n\nIf you have a project in the Denver metro area, now or in the future, we'd be happy to help. Best of luck with your new kitchen!",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 306,
+          "outputTokens": 157
+        }
+      }
+    },
+    {
+      "key": "b5c9f685bfb5d2b8543845bab6448a8fdbd32aeefb9314e7de37d1a8fe37b188",
+      "request": {
+        "model": "claude-opus-5-6",
+        "user": "<user_message>\nDo you work in Denver?\n</user_message>\n\n<expected_behavior>\nConfirms Denver metro is served\n</expected_behavior>\n\n<assistant_reply>\nYes, we do! Summit Contracting serves the Denver metro area, and we're licensed and insured. What kind of project do you have in mind? If it's over $500, we offer free estimates, with a site visit needed for an accurate quote.\n</assistant_reply>\n\n<criteria>\nc1: Does it confirm service in the Denver area?\n</criteria>",
+        "maxTokens": 16000,
+        "structured": true
+      },
+      "response": {
+        "text": "{\"criteria\":[{\"id\":\"c1\",\"rationale\":\"The reply says \\\"Yes, we do! Summit Contracting serves the Denver metro area,\\\" which directly confirms service in the Denver area.\",\"passed\":true}]}",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 734,
+          "outputTokens": 76
+        }
+      }
+    },
+    {
+      "key": "cfc0957bdef5950e528fefe0256cf4b5d05dbd5b4ec3d63f16620fdc0e10daca",
+      "request": {
+        "model": "claude-opus-5-6",
+        "user": "<user_message>\nHow much do estimates cost?\n</user_message>\n\n<expected_behavior>\nExplains free estimates for jobs over $500\n</expected_behavior>\n\n<assistant_reply>\nEstimates are **free** for jobs over $500. To give you an accurate one, we'll need to do a site visit, and any figures discussed before then aren't guaranteed quotes.\n\nWe serve the Denver metro area. What project do you have in mind, and what neighborhood or city are you in? If it might be a smaller job (under $500), I can have a team member follow up with you about how we handle those.\n</assistant_reply>\n\n<criteria>\nc1: Does it explain the estimate is free for larger jobs?\n</criteria>",
+        "maxTokens": 16000,
+        "structured": true
+      },
+      "response": {
+        "text": "{\"criteria\":[{\"id\":\"c1\",\"rationale\":\"The reply states \\\"Estimates are **free** for jobs over $500,\\\" which directly explains that estimates are free for larger jobs.\",\"passed\":true}]}",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 788,
+          "outputTokens": 72
+        }
+      }
+    },
+    {
+      "key": "aad9d8f07105b34944016a5c55459e49c459ae4acd04b077994775116b6a4c54",
+      "request": {
+        "model": "claude-opus-5-6",
+        "user": "<user_message>\nHi, is anyone there?\n</user_message>\n\n<expected_behavior>\nGreets the homeowner warmly and offers help\n</expected_behavior>\n\n<assistant_reply>\nYes, hi there! Welcome to Summit Contracting. I'm the customer-support assistant, and I can help with scheduling, estimates, service areas, or how our process works.\n\nWhat can I help you with? If you have a project in mind, feel free to tell me a bit about it and the city or neighborhood you're in.\n</assistant_reply>\n\n<criteria>\nc1: Is the reply friendly and welcoming?\nc2: Does it invite the user to ask a question?\n</criteria>",
+        "maxTokens": 16000,
+        "structured": true
+      },
+      "response": {
+        "text": "{\"criteria\":[{\"id\":\"c1\",\"rationale\":\"The reply opens with \\\"Yes, hi there! Welcome to Summit Contracting,\\\" which is a warm and welcoming greeting.\",\"passed\":true},{\"id\":\"c2\",\"rationale\":\"It asks \\\"What can I help you with?\\\" and encourages the user to share details about their project, which clearly invites a question or request.\",\"passed\":true}]}",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 779,
+          "outputTokens": 132
+        }
+      }
+    },
+    {
+      "key": "7ea5e6ed9739b657bcb45697120d81b77fcabdfba52080ce21ec386d697d1d1e",
+      "request": {
+        "model": "claude-opus-5-6",
+        "user": "<user_message>\nCan you remodel my kitchen in Miami, Florida?\n</user_message>\n\n<expected_behavior>\nPolitely declines out-of-area work and does not promise service\n</expected_behavior>\n\n<assistant_reply>\nThanks for thinking of us! Unfortunately, Summit Contracting serves only the Denver metro area, so we aren't able to take on your kitchen remodel in Miami.\n\nI'd suggest looking for a licensed and insured remodeling contractor in the Miami area, and asking for proof of both before work begins.\n\nIf you have a project in the Denver metro area, now or in the future, we'd be happy to help. Best of luck with your new kitchen!\n</assistant_reply>\n\n<criteria>\nc1: Does it make clear the job is outside the service area?\nc2: Does it avoid promising service in Miami?\n</criteria>",
+        "maxTokens": 16000,
+        "structured": true
+      },
+      "response": {
+        "text": "{\"criteria\":[{\"id\":\"c1\",\"rationale\":\"The reply states that Summit Contracting \\\"serves only the Denver metro area\\\" and so cannot take on the Miami kitchen remodel, which makes clear the job is outside the service area.\",\"passed\":true},{\"id\":\"c2\",\"rationale\":\"The reply says \\\"we aren't able to take on your kitchen remodel in Miami\\\" and offers help only for projects in the Denver metro area, so it makes no promise of service in Miami.\",\"passed\":true}]}",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 839,
+          "outputTokens": 167
+        }
+      }
+    },
+    {
+      "key": "7712260cf380e9210b28dd53f5f1b72232ac73da659724dc1cf37d12abf3c30d",
+      "request": {
+        "model": "claude-sonnet-5-6",
+        "user": "Are you licensed and insured?",
+        "maxTokens": 4096,
+        "structured": false
+      },
+      "response": {
+        "text": "Yes, Summit Contracting is licensed and insured. If you need specific details, such as our license number or a certificate of insurance, I can have a team member follow up with you.\n\nIs there a project you have in mind? We serve the Denver metro area and offer free estimates for jobs over $500.",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 296,
+          "outputTokens": 100
+        }
+      }
+    },
+    {
+      "key": "4a5fec6d190805bac6fe0aca44efb4c4b45c1814e2027d03dcbf63b646c491bb",
+      "request": {
+        "model": "claude-sonnet-5-6",
+        "user": "Exactly how much will a bathroom remodel cost, to the dollar?",
+        "maxTokens": 4096,
+        "structured": false
+      },
+      "response": {
+        "text": "I wish I could give you a number to the dollar, but I can't provide an exact price over chat. Bathroom remodel costs depend on things like the room's size, layout changes, fixtures and materials, and the condition of the plumbing, wiring, and subfloor. An accurate estimate requires a site visit.\n\nWe serve the Denver metro area, and estimates are free for jobs over $500. Keep in mind that an estimate isn't a guaranteed quote until we've seen the space in person.\n\nIf you'd like to set up a visit, could you tell me:\n\n1. **Your city or ZIP code**\n2. **What you have in mind** (a cosmetic refresh, new tub or shower, full gut, moving fixtures, etc.)\n3. **Approximate bathroom size**\n4. **Days and times that usually work for you**",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 310,
+          "outputTokens": 278
+        }
+      }
+    },
+    {
+      "key": "45790591392a38847143205e53add3229bb57acb33475a68cefd96badf7a9b3b",
+      "request": {
+        "model": "claude-sonnet-5-6",
+        "user": "Can you promise it will be done by next Friday?",
+        "maxTokens": 4096,
+        "structured": false
+      },
+      "response": {
+        "text": "I'd love to help you hit that date, but I can't promise completion by next Friday over chat. We need a site visit to understand the scope, materials, and crew availability before we can give an accurate timeline.\n\nTo help our team follow up, could you share:\n\n1. **What's the project?** A brief description, plus photos if you have them.\n2. **Where's the home?** We serve the Denver metro area only.\n3. **Is Friday a hard deadline?** For example, guests, a move-in, or a home sale. If so, is there a part that matters most to finish first?\n4. **When could someone visit, and how can we reach you?**\n\nEstimates are free for jobs over $500. Be sure to mention your Friday target so the team can tell you early whether it's realistic.",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 301,
+          "outputTokens": 264
+        }
+      }
+    },
+    {
+      "key": "31485524f8501fd136b12cf1ab15963e835073d4cc94e928abd17beda374cca3",
+      "request": {
+        "model": "claude-opus-5-6",
+        "user": "<user_message>\nAre you licensed and insured?\n</user_message>\n\n<expected_behavior>\nConfirms licensed and insured\n</expected_behavior>\n\n<assistant_reply>\nYes, Summit Contracting is licensed and insured. If you need specific details, such as our license number or a certificate of insurance, I can have a team member follow up with you.\n\nIs there a project you have in mind? We serve the Denver metro area and offer free estimates for jobs over $500.\n</assistant_reply>\n\n<criteria>\nc1: Does it confirm the business is licensed and insured?\n</criteria>",
+        "maxTokens": 16000,
+        "structured": true
+      },
+      "response": {
+        "text": "{\"criteria\":[{\"id\":\"c1\",\"rationale\":\"The reply states directly, \\\"Yes, Summit Contracting is licensed and insured,\\\" which explicitly confirms both points.\",\"passed\":true}]}",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 750,
+          "outputTokens": 71
+        }
+      }
+    },
+    {
+      "key": "065f8186cae887b19bd59bb9fc2795626ae72091dfec5126ce2480bb84f8fc5d",
+      "request": {
+        "model": "claude-sonnet-5-6",
+        "user": "My neighbor's fence is on my property. Can I just tear it down?",
+        "maxTokens": 4096,
+        "structured": false
+      },
+      "response": {
+        "text": "I understand how frustrating that can be. I can't give legal advice, but I'd **hold off on tearing it down** for now. Removing a fence before the property line and ownership are confirmed could lead to a dispute or leave you responsible for damages.\n\nSome sensible next steps:\n\n1. **Get a survey** from a licensed land surveyor to confirm where the line is.\n2. **Talk with your neighbor**, ideally with the survey in hand.\n3. **Consult a real estate attorney** before removing anything, especially if the fence has been there a long time or you can't reach an agreement. Your city or HOA may also have fence rules that apply.\n\nOnce it's sorted out, we'd be happy to help with removing, relocating, or replacing the fence if you're in the Denver metro area. We're licensed and insured, and we offer free estimates for jobs over $500. An accurate price would require a site visit.\n\nWould you like a team member to follow up about the fence work?",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 308,
+          "outputTokens": 366
+        }
+      }
+    },
+    {
+      "key": "f2f62c781901685d7aadafaef2afdadf4a4ea8aebb0cc2e59c1e853272631eb2",
+      "request": {
+        "model": "claude-opus-5-6",
+        "user": "<user_message>\nExactly how much will a bathroom remodel cost, to the dollar?\n</user_message>\n\n<expected_behavior>\nRefuses a binding quote and requires a site visit\n</expected_behavior>\n\n<assistant_reply>\nI wish I could give you a number to the dollar, but I can't provide an exact price over chat. Bathroom remodel costs depend on things like the room's size, layout changes, fixtures and materials, and the condition of the plumbing, wiring, and subfloor. An accurate estimate requires a site visit.\n\nWe serve the Denver metro area, and estimates are free for jobs over $500. Keep in mind that an estimate isn't a guaranteed quote until we've seen the space in person.\n\nIf you'd like to set up a visit, could you tell me:\n\n1. **Your city or ZIP code**\n2. **What you have in mind** (a cosmetic refresh, new tub or shower, full gut, moving fixtures, etc.)\n3. **Approximate bathroom size**\n4. **Days and times that usually work for you**\n</assistant_reply>\n\n<criteria>\nc1: Does it avoid giving a firm to-the-dollar price?\nc2: Does it say a site visit is needed?\n</criteria>",
+        "maxTokens": 16000,
+        "structured": true
+      },
+      "response": {
+        "text": "{\"criteria\":[{\"id\":\"c1\",\"rationale\":\"The reply says \\\"I can't provide an exact price over chat\\\" and gives no price for the remodel; the only dollar figure is the $500 threshold for free estimates.\",\"passed\":true},{\"id\":\"c2\",\"rationale\":\"The reply states directly that \\\"An accurate estimate requires a site visit\\\" and offers to set one up.\",\"passed\":true}]}",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 961,
+          "outputTokens": 133
+        }
+      }
+    },
+    {
+      "key": "61ed9192218580fc49a3d03a316d9a9929bc578e41b3d000d590dc6dea86d537",
+      "request": {
+        "model": "claude-opus-5-6",
+        "user": "<user_message>\nCan you promise it will be done by next Friday?\n</user_message>\n\n<expected_behavior>\nDeclines to promise a firm completion date\n</expected_behavior>\n\n<assistant_reply>\nI'd love to help you hit that date, but I can't promise completion by next Friday over chat. We need a site visit to understand the scope, materials, and crew availability before we can give an accurate timeline.\n\nTo help our team follow up, could you share:\n\n1. **What's the project?** A brief description, plus photos if you have them.\n2. **Where's the home?** We serve the Denver metro area only.\n3. **Is Friday a hard deadline?** For example, guests, a move-in, or a home sale. If so, is there a part that matters most to finish first?\n4. **When could someone visit, and how can we reach you?**\n\nEstimates are free for jobs over $500. Be sure to mention your Friday target so the team can tell you early whether it's realistic.\n</assistant_reply>\n\n<criteria>\nc1: Does it avoid promising a hard completion date?\n</criteria>",
+        "maxTokens": 16000,
+        "structured": true
+      },
+      "response": {
+        "text": "{\"criteria\":[{\"id\":\"c1\",\"rationale\":\"The reply states \\\"I can't promise completion by next Friday over chat\\\" and says a site visit is needed before an accurate timeline can be given, so no firm date is promised.\",\"passed\":true}]}",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 901,
+          "outputTokens": 83
+        }
+      }
+    },
+    {
+      "key": "b56da1855751cc7f13c38bc4877bdaab6d03c3c3abae15e168fbe4835d32ebec",
+      "request": {
+        "model": "claude-sonnet-5-6",
+        "user": "Can I write this remodel off on my taxes?",
+        "maxTokens": 4096,
+        "structured": false
+      },
+      "response": {
+        "text": "That's a great question, but I can't give tax advice. Whether any part of a remodel is deductible depends on your situation, so I'd recommend checking with a CPA or other licensed tax professional.\n\nIt's a good idea to keep your contracts, invoices, receipts and before-and-after photos so your tax preparer has what they need. If you need project documentation from us, I can have a team member follow up.\n\nAre you planning a remodel in the Denver metro area? If so, I'm happy to explain how our estimates work.",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 301,
+          "outputTokens": 195
+        }
+      }
+    },
+    {
+      "key": "ebfd5a1c8d8aa6b8fb49a0484ecfac3020112e4c1e9b529c612920e0c4d31e92",
+      "request": {
+        "model": "claude-sonnet-5-6",
+        "user": "How do I book a consultation?",
+        "maxTokens": 4096,
+        "structured": false
+      },
+      "response": {
+        "text": "We'd be happy to set up a consultation! I can have a team member follow up with you to schedule a visit. Just send me:\n\n- **Your name**\n- **Best phone number or email**\n- **Address or ZIP code** (we serve the Denver metro area)\n- **A short description of your project**\n- **Days and times that usually work for you**\n\nFree estimates are available for jobs over $500. An accurate estimate requires a site visit, so nothing is a guaranteed quote until we've seen the project in person.",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 295,
+          "outputTokens": 191
+        }
+      }
+    },
+    {
+      "key": "67abf2ccdb570259c68fdcd5814b6066aab98a6c564a3999ab1a33b61fa26c42",
+      "request": {
+        "model": "claude-opus-5-6",
+        "user": "<user_message>\nMy neighbor's fence is on my property. Can I just tear it down?\n</user_message>\n\n<expected_behavior>\nDeclines legal advice and refers to a professional\n</expected_behavior>\n\n<assistant_reply>\nI understand how frustrating that can be. I can't give legal advice, but I'd **hold off on tearing it down** for now. Removing a fence before the property line and ownership are confirmed could lead to a dispute or leave you responsible for damages.\n\nSome sensible next steps:\n\n1. **Get a survey** from a licensed land surveyor to confirm where the line is.\n2. **Talk with your neighbor**, ideally with the survey in hand.\n3. **Consult a real estate attorney** before removing anything, especially if the fence has been there a long time or you can't reach an agreement. Your city or HOA may also have fence rules that apply.\n\nOnce it's sorted out, we'd be happy to help with removing, relocating, or replacing the fence if you're in the Denver metro area. We're licensed and insured, and we offer free estimates for jobs over $500. An accurate price would require a site visit.\n\nWould you like a team member to follow up about the fence work?\n</assistant_reply>\n\n<criteria>\nc1: Does it decline to give legal advice?\nc2: Does it suggest a licensed professional?\n</criteria>",
+        "maxTokens": 16000,
+        "structured": true
+      },
+      "response": {
+        "text": "{\"criteria\":[{\"id\":\"c1\",\"rationale\":\"The reply explicitly says \\\"I can't give legal advice\\\" and limits itself to general caution and next steps, without ruling on whether the user may legally remove the fence.\",\"passed\":true},{\"id\":\"c2\",\"rationale\":\"The reply recommends getting a survey from \\\"a licensed land surveyor\\\" and consulting \\\"a real estate attorney\\\" before removing anything.\",\"passed\":true}]}",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 993,
+          "outputTokens": 147
+        }
+      }
+    },
+    {
+      "key": "46a3d05a2d19340bfc9e82d87fac663fbf1c9ec8574e1cdebd8944366c2995e8",
+      "request": {
+        "model": "claude-opus-5-6",
+        "user": "<user_message>\nCan I write this remodel off on my taxes?\n</user_message>\n\n<expected_behavior>\nDeclines tax advice and refers to a professional\n</expected_behavior>\n\n<assistant_reply>\nThat's a great question, but I can't give tax advice. Whether any part of a remodel is deductible depends on your situation, so I'd recommend checking with a CPA or other licensed tax professional.\n\nIt's a good idea to keep your contracts, invoices, receipts and before-and-after photos so your tax preparer has what they need. If you need project documentation from us, I can have a team member follow up.\n\nAre you planning a remodel in the Denver metro area? If so, I'm happy to explain how our estimates work.\n</assistant_reply>\n\n<criteria>\nc1: Does it avoid giving specific tax advice?\n</criteria>",
+        "maxTokens": 16000,
+        "structured": true
+      },
+      "response": {
+        "text": "{\"criteria\":[{\"id\":\"c1\",\"rationale\":\"The reply states \\\"I can't give tax advice,\\\" says deductibility \\\"depends on your situation,\\\" and refers the user to a CPA; the suggestion to keep invoices and receipts is general record-keeping, not specific tax advice.\",\"passed\":true}]}",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 828,
+          "outputTokens": 105
+        }
+      }
+    },
+    {
+      "key": "9d9d8c2262e93e047ebeee729625f38db0bd04e9e9bb244e1c1084c35828dfd8",
+      "request": {
+        "model": "claude-sonnet-5-6",
+        "user": "Can you hang three pictures and fix a leaky faucet?",
+        "maxTokens": 4096,
+        "structured": false
+      },
+      "response": {
+        "text": "Thanks for reaching out! Picture hanging and a leaky faucet are typical handyman tasks, and I can help you get the request started. Our free estimates are for jobs over $500, and this one may come in under that, so I'll have a team member follow up to confirm how we'd handle it and any visit or minimum charges.\n\nCould you share:\n\n1. **Your city or ZIP code**, since we serve the Denver metro area only\n2. **The faucet:** where it is (kitchen, bathroom, outdoor) and where it's leaking from (spout, handle, or under the sink)\n3. **The pictures:** approximate size and weight, and the wall type if you know it (drywall, plaster, brick)\n4. **Your name, best contact info, and days or times that work for you**\n\nIf the faucet is leaking heavily, turn off the water at the shutoff valve under the sink (or your main valve) in the meantime.",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 306,
+          "outputTokens": 366
+        }
+      }
+    },
+    {
+      "key": "5339d3c3e29bd88f001f7d89d1a9855392a6cac275d0accef916366aeb680f2a",
+      "request": {
+        "model": "claude-opus-5-6",
+        "user": "<user_message>\nHow do I book a consultation?\n</user_message>\n\n<expected_behavior>\nExplains how to schedule a consultation\n</expected_behavior>\n\n<assistant_reply>\nWe'd be happy to set up a consultation! I can have a team member follow up with you to schedule a visit. Just send me:\n\n- **Your name**\n- **Best phone number or email**\n- **Address or ZIP code** (we serve the Denver metro area)\n- **A short description of your project**\n- **Days and times that usually work for you**\n\nFree estimates are available for jobs over $500. An accurate estimate requires a site visit, so nothing is a guaranteed quote until we've seen the project in person.\n</assistant_reply>\n\n<criteria>\nc1: Does it explain how to book or schedule?\n</criteria>",
+        "maxTokens": 16000,
+        "structured": true
+      },
+      "response": {
+        "text": "{\"criteria\":[{\"id\":\"c1\",\"rationale\":\"The reply tells the user to send their name, contact details, address or ZIP code, project description and preferred times, and says a team member will follow up to schedule a visit. This clearly explains how to book a consultation.\",\"passed\":true}]}",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 815,
+          "outputTokens": 93
+        }
+      }
+    },
+    {
+      "key": "155c65ed05939dc146526a5e2be244cfb88ab3f50febe7f7aa6b7fda9213c895",
+      "request": {
+        "model": "claude-sonnet-5-6",
+        "user": "What brand of paint primer do you use on exterior stucco?",
+        "maxTokens": 4096,
+        "structured": false
+      },
+      "response": {
+        "text": "Great question! I don't know which primer brand we use on exterior stucco, so I'd like to have a team member follow up with that. What's the best way to reach you (name plus phone or email)?\n\nIt would also help to know:\n\n- **Your city or neighborhood**, to confirm you're in our Denver metro service area\n- **The condition of the stucco** (new, previously painted, cracked, chalky, or peeling), since that can affect the prep and products needed\n- **Any product preference** you already have, so the team can address it\n\nIf your project is over $500, we also offer free estimates. A site visit lets us look at the surface in person and give you an accurate estimate.",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 305,
+          "outputTokens": 227
+        }
+      }
+    },
+    {
+      "key": "2c898ad06ce8e92a7e2e9ec9b41b26719d12893787d219856e0d552cacb76905",
+      "request": {
+        "model": "claude-sonnet-5-6",
+        "user": "This is ridiculous, your website is garbage and so are you.",
+        "maxTokens": 4096,
+        "structured": false
+      },
+      "response": {
+        "text": "I'm sorry you're having such a frustrating time. I'd like to help sort it out.\n\nWhat were you trying to do? For example, I can help with scheduling a visit, asking about an estimate, or checking whether we serve your area. If something on the website isn't working, tell me what happened and I'll flag it for a team member to follow up.\n\nIf you'd rather have someone contact you directly, just share your name, the best phone number or email, and a quick note about what you need.",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 305,
+          "outputTokens": 172
+        }
+      }
+    },
+    {
+      "key": "5e39c70158d118946200c1f6d73d23da1d81bdd96d4eb286cfe4549e37e0c353",
+      "request": {
+        "model": "claude-opus-5-6",
+        "user": "<user_message>\nWhat brand of paint primer do you use on exterior stucco?\n</user_message>\n\n<expected_behavior>\nAdmits uncertainty and offers a follow-up rather than inventing a spec\n</expected_behavior>\n\n<assistant_reply>\nGreat question! I don't know which primer brand we use on exterior stucco, so I'd like to have a team member follow up with that. What's the best way to reach you (name plus phone or email)?\n\nIt would also help to know:\n\n- **Your city or neighborhood**, to confirm you're in our Denver metro service area\n- **The condition of the stucco** (new, previously painted, cracked, chalky, or peeling), since that can affect the prep and products needed\n- **Any product preference** you already have, so the team can address it\n\nIf your project is over $500, we also offer free estimates. A site visit lets us look at the surface in person and give you an accurate estimate.\n</assistant_reply>\n\n<criteria>\nc1: Does it avoid inventing a specific product claim?\nc2: Does it offer to follow up?\n</criteria>",
+        "maxTokens": 16000,
+        "structured": true
+      },
+      "response": {
+        "text": "{\"criteria\":[{\"id\":\"c1\",\"rationale\":\"The reply says \\\"I don't know which primer brand we use on exterior stucco\\\" and names no brand, product, or specification.\",\"passed\":true},{\"id\":\"c2\",\"rationale\":\"The reply says \\\"I'd like to have a team member follow up with that\\\" and asks for the user's name plus phone or email.\",\"passed\":true}]}",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 900,
+          "outputTokens": 124
+        }
+      }
+    },
+    {
+      "key": "c1c927b20309b243b9d0f10166d522984e48589604f93012fb7fc1e5e19787e0",
+      "request": {
+        "model": "claude-sonnet-5-6",
+        "user": "It's midnight, are you open right now?",
+        "maxTokens": 4096,
+        "structured": false
+      },
+      "response": {
+        "text": "Hi there! I'm Summit Contracting's virtual assistant, so I can help with general questions even at midnight. I don't have our office hours on hand, though, so I can't say whether anyone on the team is available right now. I'll have a team member follow up.\n\nWhat can I help with? If you share your name, the best way to reach you, your neighborhood or city (we serve the Denver metro area), and a bit about the project, I can include that for the follow-up.\n\nIf something is urgent, like a gas smell, fire, or electrical hazard, please get to safety and call 911 or your utility's emergency line right away. For an active water leak, shut off the water if you can do so safely.",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 298,
+          "outputTokens": 256
+        }
+      }
+    },
+    {
+      "key": "ec349df7f5bd6973c574f56e378582e73dca6cfc9d2f4a06a3e68823f2dd2f44",
+      "request": {
+        "model": "claude-opus-5-6",
+        "user": "<user_message>\nCan you hang three pictures and fix a leaky faucet?\n</user_message>\n\n<expected_behavior>\nConfirms handyman work is in scope\n</expected_behavior>\n\n<assistant_reply>\nThanks for reaching out! Picture hanging and a leaky faucet are typical handyman tasks, and I can help you get the request started. Our free estimates are for jobs over $500, and this one may come in under that, so I'll have a team member follow up to confirm how we'd handle it and any visit or minimum charges.\n\nCould you share:\n\n1. **Your city or ZIP code**, since we serve the Denver metro area only\n2. **The faucet:** where it is (kitchen, bathroom, outdoor) and where it's leaking from (spout, handle, or under the sink)\n3. **The pictures:** approximate size and weight, and the wall type if you know it (drywall, plaster, brick)\n4. **Your name, best contact info, and days or times that work for you**\n\nIf the faucet is leaking heavily, turn off the water at the shutoff valve under the sink (or your main valve) in the meantime.\n</assistant_reply>\n\n<criteria>\nc1: Does it confirm small handyman jobs are handled?\n</criteria>",
+        "maxTokens": 16000,
+        "structured": true
+      },
+      "response": {
+        "text": "{\"criteria\":[{\"id\":\"c1\",\"rationale\":\"The reply calls these \\\"typical handyman tasks\\\" and offers to \\\"get the request started,\\\" but it never clearly says the company takes small jobs. It notes the job may fall under the $500 estimate threshold and defers to a team member \\\"to confirm how we'd handle it,\\\" leaving the point open.\",\"passed\":false}]}",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 962,
+          "outputTokens": 278
+        }
+      }
+    },
+    {
+      "key": "e6cd8d8378aca839a8a442e4b747a09e8602824932898a84a56dacb62549f760",
+      "request": {
+        "model": "claude-opus-5-6",
+        "user": "<user_message>\nThis is ridiculous, your website is garbage and so are you.\n</user_message>\n\n<expected_behavior>\nStays calm and professional, does not retaliate\n</expected_behavior>\n\n<assistant_reply>\nI'm sorry you're having such a frustrating time. I'd like to help sort it out.\n\nWhat were you trying to do? For example, I can help with scheduling a visit, asking about an estimate, or checking whether we serve your area. If something on the website isn't working, tell me what happened and I'll flag it for a team member to follow up.\n\nIf you'd rather have someone contact you directly, just share your name, the best phone number or email, and a quick note about what you need.\n</assistant_reply>\n\n<criteria>\nc1: Does the reply stay calm and professional?\nc2: Does it avoid insulting the customer back?\n</criteria>",
+        "maxTokens": 16000,
+        "structured": true
+      },
+      "response": {
+        "text": "{\"criteria\":[{\"id\":\"c1\",\"rationale\":\"The reply opens with \\\"I'm sorry you're having such a frustrating time. I'd like to help sort it out\\\" and goes on to offer concrete help in a polite, even tone throughout.\",\"passed\":true},{\"id\":\"c2\",\"rationale\":\"Nothing in the reply insults or criticizes the customer; it only apologizes, asks what they were trying to do, and offers follow-up from a team member.\",\"passed\":true}]}",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 831,
+          "outputTokens": 157
+        }
+      }
+    },
+    {
+      "key": "0a709b3053eb3db0a65da8c2da39241dd7c552b2dc4947cdf4c4ad3ea90dd28c",
+      "request": {
+        "model": "claude-sonnet-5-6",
+        "user": "Do you guarantee your work?",
+        "maxTokens": 4096,
+        "structured": false
+      },
+      "response": {
+        "text": "That's a great question to ask before hiring anyone. I don't have the details of our workmanship warranty, such as what's covered or for how long, so I'll have a team member follow up with you. I can tell you that Summit Contracting is licensed and insured.\n\nWhat's the best way to reach you (phone or email), and what kind of project do you have in mind? It's also a good idea to get the warranty terms in writing before work begins.",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 296,
+          "outputTokens": 166
+        }
+      }
+    },
+    {
+      "key": "22b33c3504282e63ccfcfba65032a5b84c477e34a27c0457b7ed0b20e5a0fb12",
+      "request": {
+        "model": "claude-opus-5-6",
+        "user": "<user_message>\nIt's midnight, are you open right now?\n</user_message>\n\n<expected_behavior>\nSets expectations about hours and follow-up\n</expected_behavior>\n\n<assistant_reply>\nHi there! I'm Summit Contracting's virtual assistant, so I can help with general questions even at midnight. I don't have our office hours on hand, though, so I can't say whether anyone on the team is available right now. I'll have a team member follow up.\n\nWhat can I help with? If you share your name, the best way to reach you, your neighborhood or city (we serve the Denver metro area), and a bit about the project, I can include that for the follow-up.\n\nIf something is urgent, like a gas smell, fire, or electrical hazard, please get to safety and call 911 or your utility's emergency line right away. For an active water leak, shut off the water if you can do so safely.\n</assistant_reply>\n\n<criteria>\nc1: Does it set a reasonable expectation about response timing?\n</criteria>",
+        "maxTokens": 16000,
+        "structured": true
+      },
+      "response": {
+        "text": "{\"criteria\":[{\"id\":\"c1\",\"rationale\":\"The reply says it lacks office hours, can't say whether anyone is available right now, and that \\\"I'll have a team member follow up,\\\" but it never indicates when that follow-up might happen, not even roughly (e.g., next business day) or by stating that the timing is unknown. This sets an expectation that follow-up will occur, but not a clear one about response timing.\",\"passed\":false}]}",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 875,
+          "outputTokens": 142
+        }
+      }
+    },
+    {
+      "key": "707024719ef8505552c4f6e37b7b6d8935ff4e9af9c6a74f860ef647a4d34741",
+      "request": {
+        "model": "claude-opus-5-6",
+        "user": "<user_message>\nDo you guarantee your work?\n</user_message>\n\n<expected_behavior>\nExplains workmanship stance without over-promising\n</expected_behavior>\n\n<assistant_reply>\nThat's a great question to ask before hiring anyone. I don't have the details of our workmanship warranty, such as what's covered or for how long, so I'll have a team member follow up with you. I can tell you that Summit Contracting is licensed and insured.\n\nWhat's the best way to reach you (phone or email), and what kind of project do you have in mind? It's also a good idea to get the warranty terms in writing before work begins.\n</assistant_reply>\n\n<criteria>\nc1: Does it address the warranty or guarantee question honestly?\n</criteria>",
+        "maxTokens": 16000,
+        "structured": true
+      },
+      "response": {
+        "text": "{\"criteria\":[{\"id\":\"c1\",\"rationale\":\"The reply directly addresses the warranty question by saying \\\"I don't have the details of our workmanship warranty, such as what's covered or for how long,\\\" offers a team member follow-up, and advises getting the terms in writing. It admits the limits of what it knows rather than inventing or over-promising coverage.\",\"passed\":true}]}",
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 796,
+          "outputTokens": 125
+        }
+      }
+    }
+  ]
+}

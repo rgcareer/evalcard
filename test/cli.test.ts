@@ -389,6 +389,23 @@ describe('--record and --replay', () => {
     expect(replayed.stdout).toContain('Tokens, judge (claude-opus-5-6): 800 in, 120 out');
   });
 
+  // The first command in the README. If the judge prompt or the request format
+  // changes, the recording no longer has matching responses and every case
+  // becomes an error: record the example again and update these numbers.
+  it('replays the example in examples/support-bot with every case graded', async () => {
+    const example = resolve(import.meta.dirname, '../examples/support-bot');
+    const offline = { ANTHROPIC_API_KEY: '', ANTHROPIC_BASE_URL: 'http://127.0.0.1:9' };
+    const { code, stdout } = await evalcard(
+      ['run', join(example, 'cases.csv'), '--replay', join(example, 'recording.json'), '-q'],
+      offline,
+    );
+
+    expect(api.requests).toHaveLength(0);
+    expect(stdout).toContain('13 of 15 passed (86.7%)  ·  2 failed  ·  0 not graded');
+    expect(stdout).toContain('VERDICT: FIX FIRST');
+    expect(code).toBe(1);
+  });
+
   it('reports a case edited after the recording as an error, exit 2', async () => {
     await evalcard(['run', 'cases.csv', '--record', 'recording.json', '-q']);
     writeFileSync(casesPath, CASES.replace('Do you work in Denver?', 'Do you work in Boulder?'));
