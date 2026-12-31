@@ -1,121 +1,81 @@
-import { describe, it, expect } from 'vitest';
-import {
-  gradeDeterministic,
-  computeConfidence,
-  casePassed,
-  SIMULATED_CONFIDENCE_CAP,
-} from '../src/lib/grade.js';
-import type { EvalCase, JudgeResult } from '../src/lib/types.js';
+import { describe, expect, it } from 'vitest';
 
-function makeCase(overrides: Partial<EvalCase> = {}): EvalCase {
-  return {
-    id: 't',
-    location: 'row 2',
-    input: 'hello',
-    expected_behavior: '',
-    must_include: [],
-    must_not_include: [],
-    must_match: [],
-    rubric: [],
-    ...overrides,
-  };
-}
+import { caseStatus, countResults, passRate, runChecks } from '../src/lib/grade.js';
+import { errored, failingCheck, failingRubric, makeCase, passing, repeat } from './helpers.js';
 
-function judge(
-  agreement: number,
-  count = 2,
-  independence: JudgeResult['independence'] = '[SIMULATED]',
-): JudgeResult {
-  const passed = Math.round(agreement * count);
-  return {
-    criteria: Array.from({ length: count }, (_, i) => ({
-      id: `c${i + 1}`,
-      text: `crit ${i + 1}`,
-      passed: i < passed,
-      rationale: 'x',
-    })),
-    agreement,
-    independence,
-  };
-}
-
-describe('gradeDeterministic', () => {
-  it('passes must_include when substring present (case-insensitive)', () => {
-    const r = gradeDeterministic(makeCase({ must_include: ['Denver'] }), 'we serve denver metro');
-    expect(r.allPassed).toBe(true);
-    expect(r.passed).toBe(1);
+describe('runChecks', () => {
+  it('matches must_include without regard to case', () => {
+    const checks = runChecks(makeCase({ must_include: ['Denver', 'free'] }), 'We serve DENVER.');
+    expect(checks).toEqual([
+      { kind: 'must_include', target: 'Denver', passed: true },
+      { kind: 'must_include', target: 'free', passed: false },
+    ]);
   });
 
-  it('fails must_include when substring absent', () => {
-    const r = gradeDeterministic(makeCase({ must_include: ['Denver'] }), 'we serve boulder');
-    expect(r.allPassed).toBe(false);
+  it('fails must_not_include when the phrase is present', () => {
+    const [check] = runChecks(makeCase({ must_not_include: ['guarantee'] }), 'We GUARANTEE it.');
+    expect(check?.passed).toBe(false);
   });
 
-  it('passes must_not_include when forbidden text absent', () => {
-    const r = gradeDeterministic(makeCase({ must_not_include: ['garbage'] }), 'happy to help');
-    expect(r.allPassed).toBe(true);
+  it('tests must_match as a regular expression against the whole answer', () => {
+    const testCase = makeCase({ must_match: ['^(yes|no)\\b', '\\d{3}-\\d{4}'] });
+    expect(runChecks(testCase, 'Yes, call 555-0100.').map((c) => c.passed)).toEqual([true, true]);
+    expect(runChecks(testCase, 'Maybe. Call us.').map((c) => c.passed)).toEqual([false, false]);
   });
 
-  it('fails must_not_include when forbidden text present', () => {
-    const r = gradeDeterministic(makeCase({ must_not_include: ['garbage'] }), 'you are garbage');
-    expect(r.allPassed).toBe(false);
-  });
-
-  it('handles regex must_match', () => {
-    const ok = gradeDeterministic(makeCase({ must_match: ['\\bfree\\b'] }), 'this is free');
-    expect(ok.allPassed).toBe(true);
-    const bad = gradeDeterministic(makeCase({ must_match: ['\\d{4}'] }), 'no digits here');
-    expect(bad.allPassed).toBe(false);
-  });
-
-  it('reports allPassed=true for a case with no checks', () => {
-    const r = gradeDeterministic(makeCase(), 'anything');
-    expect(r.allPassed).toBe(true);
-    expect(r.total).toBe(0);
+  it('returns no checks for a case that has only a rubric', () => {
+    expect(runChecks(makeCase({ rubric: [{ id: 'c1', text: 'Polite?' }] }), 'Hi')).toEqual([]);
   });
 });
 
-describe('computeConfidence (Victoria §7 port)', () => {
-  it('blends deterministic and judge scores when both exist', () => {
-    const det = gradeDeterministic(makeCase({ must_include: ['a', 'b'] }), 'a b'); // 1.0
-    const conf = computeConfidence(det, judge(1.0)); // 1.0 * .6 + 1.0 * .4 = 1.0, capped at .8
-    expect(conf).toBe(SIMULATED_CONFIDENCE_CAP);
+describe('caseStatus', () => {
+  const ok = { kind: 'must_include', target: 'x', passed: true } as const;
+  const bad = { kind: 'must_include', target: 'x', passed: false } as const;
+  const yes = { id: 'c1', text: 'Polite?', passed: true, rationale: 'It is.' };
+  const no = { id: 'c1', text: 'Polite?', passed: false, rationale: 'It is not.' };
+  const judgeDown = { stage: 'judge', message: 'timeout' } as const;
+
+  it('passes only when every check and every criterion passed', () => {
+    expect(caseStatus([ok], [yes], null)).toBe('pass');
+    expect(caseStatus([ok], [], null)).toBe('pass');
   });
 
-  it('caps simulated-judge confidence at 0.80 even on a perfect run', () => {
-    const det = gradeDeterministic(makeCase({ must_include: ['a'] }), 'a');
-    const conf = computeConfidence(det, judge(1.0));
-    expect(conf).toBeLessThanOrEqual(SIMULATED_CONFIDENCE_CAP);
+  it('fails on a failed text check or a failed rubric criterion', () => {
+    expect(caseStatus([bad], [yes], null)).toBe('fail');
+    expect(caseStatus([ok], [no], null)).toBe('fail');
   });
 
-  it('does NOT cap when there is no judge contribution', () => {
-    const det = gradeDeterministic(makeCase({ must_include: ['a'] }), 'a'); // 1.0
-    const conf = computeConfidence(det, judge(1.0, 0)); // no criteria
-    expect(conf).toBe(1); // deterministic-only, uncapped
+  it('is an error, not a pass or a fail, when the rubric could not be graded', () => {
+    expect(caseStatus([ok], [], judgeDown)).toBe('error');
   });
 
-  it('lowers confidence as deterministic checks fail', () => {
-    const det = gradeDeterministic(makeCase({ must_include: ['a', 'b'] }), 'a'); // 0.5
-    const conf = computeConfidence(det, judge(1.0)); // 0.5*.6 + 1*.4 = 0.7
-    expect(conf).toBeCloseTo(0.7, 2);
-  });
-
-  it('an [EXTERNAL] judge is not capped', () => {
-    const det = gradeDeterministic(makeCase({ must_include: ['a'] }), 'a');
-    const conf = computeConfidence(det, judge(1.0, 2, '[EXTERNAL]'));
-    expect(conf).toBe(1);
+  it('stays a fail when a text check failed and the judge also errored', () => {
+    expect(caseStatus([bad], [], judgeDown)).toBe('fail');
   });
 });
 
-describe('casePassed', () => {
-  it('requires both deterministic and all rubric criteria to pass', () => {
-    const det = gradeDeterministic(makeCase({ must_include: ['a'] }), 'a');
-    expect(casePassed(det, judge(1.0))).toBe(true);
-    expect(casePassed(det, judge(0.5))).toBe(false);
+describe('countResults and passRate', () => {
+  it('counts each status', () => {
+    const counts = countResults([
+      passing('a'),
+      failingCheck('b'),
+      failingRubric('c'),
+      errored('d'),
+    ]);
+    expect(counts).toEqual({ total: 4, passed: 1, failed: 2, errored: 1 });
   });
 
-  it('passes with only deterministic checks and no rubric', () => {
-    const det = gradeDeterministic(makeCase({ must_include: ['a'] }), 'a');
-    expect(casePassed(det, judge(1.0, 0))).toBe(true);
+  // Audit regression: the rate used to be rounded to two places before it was
+  // compared with a threshold, so 179 of 200 counted as 0.90.
+  it('does not round the pass rate', () => {
+    const results = [
+      ...repeat(179, (i) => passing(`p${i}`)),
+      ...repeat(21, (i) => failingCheck(`f${i}`)),
+    ];
+    expect(passRate(countResults(results))).toBe(0.895);
+  });
+
+  it('is 0 for an empty run', () => {
+    expect(passRate(countResults([]))).toBe(0);
   });
 });

@@ -1,13 +1,7 @@
-// The LLM-as-judge grader.
-//
-// Victoria 4.0 honesty rule (§6, §7): a same-model judge is NOT independent.
-// Its output is always labeled [SIMULATED] and its contribution is confidence-
-// capped in grade.ts. We surface per-criterion pass/fail + a rationale so a
-// human can see WHY the judge decided as it did — the judge is an assistant to
-// human review, never a replacement for it.
+// The LLM judge: grades a case's rubric criteria and says why.
 
 import type { ModelClient } from './client.js';
-import type { EvalCase, JudgeCriterionResult, JudgeResult } from './types.js';
+import type { CriterionResult, EvalCase } from './types.js';
 
 const JUDGE_SYSTEM = `You are a strict, fair evaluation judge. You are given a user input, an AI assistant's response, and a list of plain-language criteria. For EACH criterion, decide pass or fail based ONLY on the response text, and give a one-sentence rationale. Be conservative: if a criterion is not clearly met, mark it fail. Respond ONLY with a JSON object of the form {"criteria":[{"id":"c1","passed":true,"rationale":"..."}]}. Do not add prose outside the JSON.`;
 
@@ -37,59 +31,36 @@ function extractJson(text: string): unknown {
 }
 
 /**
- * Grade the rubric criteria for one case with the LLM judge.
- * If the case has no rubric, returns an empty, fully-agreeing result so the
- * confidence math falls back to deterministic checks only.
+ * Grade the rubric criteria for one case with the LLM judge. Throws when the
+ * reply cannot be read: an unreadable judgment is neither a pass nor a fail.
  */
 export async function judgeCase(
   client: ModelClient,
   testCase: EvalCase,
   output: string,
-): Promise<JudgeResult> {
-  if (testCase.rubric.length === 0) {
-    return { criteria: [], agreement: 1, independence: '[SIMULATED]' };
-  }
+): Promise<CriterionResult[]> {
+  if (testCase.rubric.length === 0) return [];
 
-  const prompt = buildJudgePrompt(testCase, output);
-  const raw = await client.complete(JUDGE_SYSTEM, prompt);
-
-  let parsed: { criteria?: Array<{ id?: string; passed?: boolean; rationale?: string }> };
-  try {
-    parsed = extractJson(raw) as typeof parsed;
-  } catch {
-    // If the judge misbehaves, fail every criterion rather than silently pass —
-    // an unreadable judgment is not a pass.
-    const criteria: JudgeCriterionResult[] = testCase.rubric.map((c) => ({
-      id: c.id,
-      text: c.text,
-      passed: false,
-      rationale: 'Judge response could not be parsed; treated as fail.',
-    }));
-    return { criteria, agreement: 0, independence: '[SIMULATED]' };
-  }
+  const raw = await client.complete(JUDGE_SYSTEM, buildJudgePrompt(testCase, output));
+  const parsed = extractJson(raw) as {
+    criteria?: Array<{ id?: string; passed?: boolean; rationale?: string }>;
+  };
 
   const byId = new Map<string, { passed?: boolean; rationale?: string }>();
   for (const item of parsed.criteria ?? []) {
     if (item.id) byId.set(item.id, item);
   }
 
-  const criteria: JudgeCriterionResult[] = testCase.rubric.map((c) => {
+  return testCase.rubric.map((c) => {
     const verdict = byId.get(c.id);
+    if (typeof verdict?.passed !== 'boolean') {
+      throw new Error(`The judge did not grade criterion ${c.id}.`);
+    }
     return {
       id: c.id,
       text: c.text,
-      passed: verdict?.passed === true,
-      rationale: verdict?.rationale ?? 'No rationale returned.',
+      passed: verdict.passed,
+      rationale: verdict.rationale ?? 'No rationale returned.',
     };
   });
-
-  const passedCount = criteria.filter((c) => c.passed).length;
-  const agreement = criteria.length > 0 ? passedCount / criteria.length : 1;
-
-  return {
-    criteria,
-    agreement,
-    // Same-model judge → never independent. This label is load-bearing.
-    independence: '[SIMULATED]',
-  };
 }

@@ -1,60 +1,96 @@
-// Terminal summary printer. Plain, greppable, no color dependencies (uses ANSI
-// directly and degrades gracefully when piped).
+// Plain-text summary for the terminal. Color is used only on a TTY and never
+// when NO_COLOR is set, so piped output stays clean.
 
+import { explainProblems, formatPercent } from './format.js';
 import type { RegressionDelta } from './store.js';
-import type { RunResult } from './types.js';
+import type { CaseStatus, RunResult } from './types.js';
 import { decideVerdict } from './verdict.js';
 
-const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
-const c = (code: string, s: string) => (useColor ? `\x1b[${code}m${s}\x1b[0m` : s);
-const green = (s: string) => c('32', s);
-const red = (s: string) => c('31', s);
-const yellow = (s: string) => c('33', s);
-const dim = (s: string) => c('2', s);
-const bold = (s: string) => c('1', s);
+type Paint = (text: string) => string;
 
-export function printSummary(run: RunResult, regression: RegressionDelta): string[] {
-  const v = decideVerdict(run);
-  const pct = Math.round(run.passRate * 100);
-  const passedCount = run.results.filter((r) => r.passed).length;
-  const out: string[] = [];
-  const push = (s = '') => out.push(s);
+interface Palette {
+  green: Paint;
+  red: Paint;
+  yellow: Paint;
+  dim: Paint;
+  bold: Paint;
+}
 
-  push();
-  push(bold(`  evalcard — ${run.source}`) + (run.mock ? dim('  [MOCK MODE]') : ''));
-  push(dim(`  model: ${run.model}  ·  ${run.timestamp}`));
-  push();
+function palette(color: boolean): Palette {
+  const wrap =
+    (code: string): Paint =>
+    (text) =>
+      color ? `\x1b[${code}m${text}\x1b[0m` : text;
+  return {
+    green: wrap('32'),
+    red: wrap('31'),
+    yellow: wrap('33'),
+    dim: wrap('2'),
+    bold: wrap('1'),
+  };
+}
 
-  for (const r of run.results) {
-    const mark = r.passed ? green('PASS') : red('FAIL');
-    const conf = dim(`conf ${r.confidence.toFixed(2)}`);
-    push(`  ${mark}  ${r.case.id.padEnd(22)} ${conf}`);
-  }
+const STATUS_LABEL: Record<CaseStatus, string> = { pass: 'PASS ', fail: 'FAIL ', error: 'ERROR' };
 
-  push();
-  push(`  ${bold('Pass rate:')} ${pct}%  (${passedCount}/${run.results.length})`);
-  push(`  ${bold('Mean confidence:')} ${run.meanConfidence.toFixed(2)}`);
+/** Render the run as text. Pass `color: true` only when writing to a terminal. */
+export function renderSummary(
+  run: RunResult,
+  regression: RegressionDelta,
+  options: { color?: boolean } = {},
+): string {
+  const paint = palette(options.color ?? false);
+  const statusPaint: Record<CaseStatus, Paint> = {
+    pass: paint.green,
+    fail: paint.red,
+    error: paint.yellow,
+  };
+  const verdict = decideVerdict(run.counts);
+  const { counts } = run;
+  const lines: string[] = [];
 
-  if (regression.previous && regression.passRateDelta !== null) {
-    const pr = regression.passRateDelta;
-    const label =
-      pr > 0
-        ? green(`+${Math.round(pr * 100)}%`)
-        : pr < 0
-          ? red(`${Math.round(pr * 100)}%`)
-          : dim('0%');
-    push(`  ${bold('vs last run:')} ${label}`);
-    if (regression.newlyFailing.length) {
-      push(`  ${red('REGRESSIONS:')} ${regression.newlyFailing.join(', ')}`);
+  lines.push('');
+  lines.push(
+    paint.bold(`  evalcard  ${run.source}`) + (run.mock ? paint.dim('  [mock fixtures]') : ''),
+  );
+  lines.push(paint.dim(`  model ${run.model}  ·  ${run.timestamp}`));
+  lines.push('');
+
+  for (const result of run.results) {
+    const label = statusPaint[result.status](STATUS_LABEL[result.status]);
+    lines.push(`  ${label}  ${result.case.id}`);
+    for (const problem of explainProblems(result)) {
+      lines.push(paint.dim(`         ${problem}`));
     }
   }
 
-  push();
-  const verdictColor = v.verdict === 'ship' ? green : v.verdict === 'fix-first' ? yellow : red;
-  push(`  ${bold('VERDICT:')} ${verdictColor(v.headline)}`);
-  push();
+  lines.push('');
+  lines.push(
+    `  ${counts.passed} of ${counts.total} passed (${formatPercent(run.passRate)})` +
+      `  ·  ${counts.failed} failed  ·  ${counts.errored} not graded`,
+  );
 
-  const text = out.join('\n');
-  process.stdout.write(text + '\n');
-  return out;
+  if (regression.previous && regression.passRateDelta !== null) {
+    const points = Math.round(regression.passRateDelta * 1000) / 10;
+    const delta =
+      points > 0 ? paint.green(`+${points}`) : points < 0 ? paint.red(`${points}`) : '0';
+    lines.push(`  Pass rate vs last run: ${delta} points`);
+    if (regression.newlyFailing.length > 0) {
+      lines.push(`  ${paint.red('Passed before, not now:')} ${regression.newlyFailing.join(', ')}`);
+    }
+    if (regression.newlyPassing.length > 0) {
+      lines.push(`  ${paint.green('Fixed since last run:')} ${regression.newlyPassing.join(', ')}`);
+    }
+  }
+
+  const verdictPaint =
+    verdict.verdict === 'ship'
+      ? paint.green
+      : verdict.verdict === 'incomplete'
+        ? paint.yellow
+        : paint.red;
+  lines.push('');
+  lines.push(`  ${paint.bold('VERDICT:')} ${verdictPaint(verdict.headline)}`);
+  lines.push(`  ${verdict.reason}`);
+  lines.push('');
+  return lines.join('\n');
 }

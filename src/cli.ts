@@ -13,7 +13,8 @@ import { renderBrief } from './lib/brief.js';
 import { renderReport } from './lib/report.js';
 import { runEval } from './lib/runner.js';
 import { appendRun, computeRegression } from './lib/store.js';
-import { printSummary } from './lib/terminal.js';
+import { renderSummary } from './lib/terminal.js';
+import { decideVerdict, exitCodeFor } from './lib/verdict.js';
 
 const DEFAULT_MODEL = 'claude-sonnet-5';
 
@@ -58,7 +59,7 @@ async function doRun(casesFile: string, flags: RunFlags): Promise<void> {
   const casesPath = resolve(casesFile);
   if (!existsSync(casesPath)) {
     console.error(`Error: cases file not found: ${casesPath}`);
-    process.exitCode = 1;
+    process.exitCode = 2;
     return;
   }
 
@@ -94,7 +95,8 @@ async function doRun(casesFile: string, flags: RunFlags): Promise<void> {
   writeFileSync(reportPath, renderReport(run, regression), 'utf8');
   writeFileSync(briefPath, renderBrief(run, regression), 'utf8');
 
-  printSummary(run, regression);
+  const color = process.stdout.isTTY && !process.env.NO_COLOR;
+  console.log(renderSummary(run, regression, { color }));
   console.log(`  Report card:  ${reportPath}`);
   console.log(`  Evals brief:  ${briefPath}`);
   console.log('');
@@ -102,8 +104,8 @@ async function doRun(casesFile: string, flags: RunFlags): Promise<void> {
   // Persist AFTER computing the regression so we compare against the prior run.
   appendRun(runsPath, run);
 
-  // Exit non-zero on a "don't ship" verdict so CI-less scripts can still gate.
-  if (run.passRate < 0.6) process.exitCode = 2;
+  // 0 ship, 1 the assistant did not meet the bar, 2 no verdict was possible.
+  process.exitCode = exitCodeFor(decideVerdict(run.counts).verdict);
 }
 
 const program = new Command();
@@ -137,5 +139,5 @@ program.parseAsync(process.argv).catch((err: unknown) => {
     return;
   }
   console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
-  process.exitCode = 1;
+  process.exitCode = 2;
 });

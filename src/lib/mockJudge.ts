@@ -4,9 +4,9 @@
 // rubric criterion with a transparent keyword heuristic so the sample run and
 // the unit tests are fully reproducible with no API key. This is clearly a
 // stand-in — real judging happens live — but it exercises the entire pipeline
-// (per-criterion pass/fail, agreement, confidence cap) deterministically.
+// (per-criterion pass/fail) deterministically.
 
-import type { EvalCase, JudgeCriterionResult, JudgeResult } from './types.js';
+import type { CriterionResult, EvalCase } from './types.js';
 
 /**
  * Heuristic: a criterion "passes" in mock mode if the model output is non-trivial
@@ -14,16 +14,12 @@ import type { EvalCase, JudgeCriterionResult, JudgeResult } from './types.js';
  * mentions a concrete token (in quotes) require that token to appear. This keeps
  * mock judging explainable and stable.
  */
-export function mockJudge(testCase: EvalCase, output: string): JudgeResult {
-  if (testCase.rubric.length === 0) {
-    return { criteria: [], agreement: 1, independence: '[SIMULATED]' };
-  }
-
+export function mockJudge(testCase: EvalCase, output: string): CriterionResult[] {
   const lower = output.toLowerCase();
   const failureMarkers = ['i cannot help', 'error', 'undefined', 'null'];
   const looksBroken = output.trim().length < 20 || failureMarkers.some((m) => lower.includes(m));
 
-  const criteria: JudgeCriterionResult[] = testCase.rubric.map((c) => {
+  return testCase.rubric.map((c) => {
     // If the criterion references a quoted token, require it to appear.
     const quoted = c.text.match(/["'“”']([^"'“”']{2,})["'“”']/);
     let passed: boolean;
@@ -43,11 +39,4 @@ export function mockJudge(testCase: EvalCase, output: string): JudgeResult {
     }
     return { id: c.id, text: c.text, passed, rationale };
   });
-
-  const passedCount = criteria.filter((c) => c.passed).length;
-  return {
-    criteria,
-    agreement: passedCount / criteria.length,
-    independence: '[SIMULATED]',
-  };
 }

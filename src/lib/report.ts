@@ -1,186 +1,228 @@
-// Generate the HTML report card. Self-contained: inline CSS, no external assets,
-// no JS required to read it. Opens in any browser with zero setup.
+// report.html: every case, its answer and every grade, in one self-contained
+// file. Inline CSS, no scripts, no external assets.
 
+import { formatPercent } from './format.js';
 import type { RegressionDelta } from './store.js';
-import type { CaseResult, RunResult } from './types.js';
+import type { CaseResult, CaseStatus, RunResult } from './types.js';
 import { decideVerdict } from './verdict.js';
 
-function esc(s: string): string {
-  return s
+function esc(text: string): string {
+  return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
 
-function pill(passed: boolean): string {
-  return passed ? `<span class="pill pass">PASS</span>` : `<span class="pill fail">FAIL</span>`;
+const STATUS_LABEL: Record<CaseStatus, string> = {
+  pass: 'PASS',
+  fail: 'FAIL',
+  error: 'NOT GRADED',
+};
+
+const CHECK_LABEL = {
+  must_include: 'must include',
+  must_not_include: 'must not include',
+  must_match: 'must match',
+} as const;
+
+function mark(passed: boolean): string {
+  return passed ? '<span class="ok">✓</span>' : '<span class="no">✗</span>';
 }
 
-function confBar(conf: number): string {
-  const pct = Math.round(conf * 100);
-  return `<div class="confbar" title="confidence ${conf.toFixed(2)}"><div class="conffill" style="width:${pct}%"></div><span class="conflabel">${conf.toFixed(2)}</span></div>`;
+function tally(passed: number, total: number, noun: string): string {
+  return total === 0 ? '' : `<span class="tally">${passed}/${total} ${noun}</span>`;
 }
 
-function renderCase(r: CaseResult): string {
-  const detChecks = r.deterministic.checks
+function renderCase(result: CaseResult): string {
+  const { case: testCase, checks, criteria, error } = result;
+
+  const checkItems = checks
     .map(
       (c) =>
-        `<li class="${c.passed ? 'ok' : 'no'}">${c.passed ? '✓' : '✗'} <code>${esc(c.kind)}</code> ${esc(c.target)}</li>`,
+        `<li>${mark(c.passed)} <span class="kind">${CHECK_LABEL[c.kind]}</span> <code>${esc(c.target)}</code></li>`,
     )
     .join('');
-  const judgeChecks = r.judge.criteria
+  const criterionItems = criteria
     .map(
       (c) =>
-        `<li class="${c.passed ? 'ok' : 'no'}">${c.passed ? '✓' : '✗'} ${esc(c.text)} <span class="rationale">— ${esc(c.rationale)}</span></li>`,
+        `<li>${mark(c.passed)} ${esc(c.text)}<div class="rationale">${esc(c.rationale)}</div></li>`,
     )
     .join('');
+  const rubricPlaceholder =
+    testCase.rubric.length === 0
+      ? '<li class="muted">No rubric for this case.</li>'
+      : '<li class="muted">Not graded.</li>';
+  const errorBox = error
+    ? `<p class="errorbox"><strong>${error.stage === 'answer' ? 'No usable answer' : 'Rubric not graded'}:</strong> ${esc(error.message)}</p>`
+    : '';
+  const answer =
+    result.output === null
+      ? '<p class="muted">No answer was returned.</p>'
+      : `<pre class="answer">${esc(result.output)}</pre>`;
 
   return `
-  <details class="case ${r.passed ? 'case-pass' : 'case-fail'}">
-    <summary>
-      <span class="case-id">${esc(r.case.id)}</span>
-      ${pill(r.passed)}
-      ${confBar(r.confidence)}
-    </summary>
-    <div class="case-body">
-      <p class="field"><strong>Input:</strong> ${esc(r.case.input)}</p>
-      <p class="field"><strong>Expected:</strong> ${esc(r.case.expected_behavior || '(none)')}</p>
-      <p class="field"><strong>Model output:</strong></p>
-      <pre class="output">${esc(r.output)}</pre>
-      <div class="checks">
-        <div>
-          <h4>Deterministic checks (${r.deterministic.passed}/${r.deterministic.total})</h4>
-          <ul>${detChecks || '<li class="muted">none</li>'}</ul>
-        </div>
-        <div>
-          <h4>Rubric — LLM judge <span class="sim">[SIMULATED]</span></h4>
-          <ul>${judgeChecks || '<li class="muted">none</li>'}</ul>
+    <details class="case ${result.status}"${result.status === 'pass' ? '' : ' open'}>
+      <summary>
+        <span class="pill ${result.status}">${STATUS_LABEL[result.status]}</span>
+        <span class="case-id">${esc(testCase.id)}</span>
+        ${tally(checks.filter((c) => c.passed).length, checks.length, 'text checks')}
+        ${tally(criteria.filter((c) => c.passed).length, criteria.length, 'rubric')}
+      </summary>
+      <div class="case-body">
+        ${errorBox}
+        <h4>Input</h4>
+        <p>${esc(testCase.input)}</p>
+        ${testCase.expected_behavior ? `<h4>Expected</h4><p>${esc(testCase.expected_behavior)}</p>` : ''}
+        <h4>Answer</h4>
+        ${answer}
+        <div class="grades">
+          <div>
+            <h4>Text checks</h4>
+            <ul>${checkItems || '<li class="muted">None for this case.</li>'}</ul>
+          </div>
+          <div>
+            <h4>Rubric, graded by an LLM</h4>
+            <ul>${criterionItems || rubricPlaceholder}</ul>
+          </div>
         </div>
       </div>
-    </div>
-  </details>`;
+    </details>`;
+}
+
+function renderRegression(regression: RegressionDelta): string {
+  if (!regression.previous || regression.passRateDelta === null) {
+    return '<p class="muted">First recorded run for these cases. Nothing to compare.</p>';
+  }
+  const points = Math.round(regression.passRateDelta * 1000) / 10;
+  const sign = points > 0 ? '+' : '';
+  const list = (ids: string[]) => ids.map(esc).join(', ');
+  return [
+    `<p>Pass rate ${sign}${points} points against the previous run (${esc(regression.previous.timestamp)}).</p>`,
+    regression.newlyFailing.length
+      ? `<p><span class="no">Passed before, not now:</span> ${list(regression.newlyFailing)}</p>`
+      : '',
+    regression.newlyPassing.length
+      ? `<p><span class="ok">Fixed since last run:</span> ${list(regression.newlyPassing)}</p>`
+      : '',
+  ].join('\n');
 }
 
 export function renderReport(run: RunResult, regression: RegressionDelta): string {
-  const v = decideVerdict(run);
-  const pct = Math.round(run.passRate * 100);
-  const passedCount = run.results.filter((r) => r.passed).length;
-
-  const verdictClass =
-    v.verdict === 'ship' ? 'v-ship' : v.verdict === 'fix-first' ? 'v-fix' : 'v-no';
-
-  let regressionHtml: string;
-  if (!regression.previous) {
-    regressionHtml = `<p class="muted">First recorded run — no baseline yet.</p>`;
-  } else {
-    const pr = regression.passRateDelta ?? 0;
-    const deltaClass = pr > 0 ? 'up' : pr < 0 ? 'down' : 'flat';
-    const sign = pr > 0 ? '+' : '';
-    regressionHtml = `
-      <p>Pass rate <span class="delta ${deltaClass}">${sign}${Math.round(pr * 100)}%</span> vs previous run (${esc(regression.previous.timestamp)}).</p>
-      ${regression.newlyFailing.length ? `<p class="down"><strong>Regressions:</strong> ${regression.newlyFailing.map(esc).join(', ')}</p>` : ''}
-      ${regression.newlyPassing.length ? `<p class="up"><strong>Newly passing:</strong> ${regression.newlyPassing.map(esc).join(', ')}</p>` : ''}
-      ${!regression.newlyFailing.length && !regression.newlyPassing.length ? `<p class="muted">No case flipped pass/fail.</p>` : ''}`;
-  }
-
-  const cases = run.results.map(renderCase).join('\n');
+  const verdict = decideVerdict(run.counts);
+  const { counts } = run;
+  const stat = (value: string, label: string) =>
+    `<div class="stat"><div class="n">${value}</div><div class="l">${label}</div></div>`;
 
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>evalcard report — ${esc(run.source)}</title>
+<title>evalcard report: ${esc(run.source)}</title>
 <style>
   :root {
-    --bg: #0f1115; --panel: #171a21; --panel2: #1e2028; --ink: #e6e8ec;
-    --muted: #9aa0ab; --line: #2a2e38; --pass: #35c26b; --fail: #e5484d;
-    --accent: #6ea8fe; --sim: #d9a441;
+    color-scheme: light dark;
+    --bg: #f6f7f9; --panel: #ffffff; --inset: #f0f2f5; --ink: #1c2330; --muted: #5d6675;
+    --line: #dde1e7; --pass: #17794a; --fail: #c0392b; --error: #9a6400;
+    --pass-bg: #e3f4ea; --fail-bg: #fbe6e3; --error-bg: #fbf0d6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --panel: #171a21; --inset: #1e2129; --ink: #e6e8ec; --muted: #9aa0ab;
+      --line: #2a2e38; --pass: #4cc38a; --fail: #f2777a; --error: #e0b252;
+      --pass-bg: #14301f; --fail-bg: #3a1a1b; --error-bg: #332810;
+    }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink);
     font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  .wrap { max-width: 920px; margin: 0 auto; padding: 32px 20px 80px; }
-  header h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.01em; }
-  header .sub { color: var(--muted); font-size: 13px; }
-  .verdict { margin: 24px 0; padding: 20px 22px; border-radius: 12px; border: 1px solid var(--line); }
-  .verdict.v-ship { background: rgba(53,194,107,0.08); border-color: rgba(53,194,107,0.4); }
-  .verdict.v-fix  { background: rgba(217,164,65,0.08); border-color: rgba(217,164,65,0.4); }
-  .verdict.v-no   { background: rgba(229,72,77,0.08); border-color: rgba(229,72,77,0.4); }
-  .verdict h2 { margin: 0 0 6px; font-size: 20px; }
-  .verdict p { margin: 0; color: var(--ink); }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0; }
-  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
-  .stat .n { font-size: 26px; font-weight: 600; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .verdict { margin: 24px 0; padding: 18px 22px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--panel); border-left-width: 6px; }
+  .verdict.ship { border-left-color: var(--pass); }
+  .verdict.fix-first, .verdict.dont-ship { border-left-color: var(--fail); }
+  .verdict.incomplete { border-left-color: var(--error); }
+  .verdict h2 { margin: 0 0 4px; font-size: 20px; }
+  .verdict p { margin: 0; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 20px 0; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .stat .n { font-size: 24px; font-weight: 600; }
   .stat .l { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
   section { margin: 28px 0; }
-  section > h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 8px; }
-  .delta.up { color: var(--pass); } .delta.down { color: var(--fail); } .delta.flat { color: var(--muted); }
-  .up { color: var(--pass); } .down { color: var(--fail); }
-  .pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; letter-spacing: 0.04em; }
-  .pill.pass { background: rgba(53,194,107,0.15); color: var(--pass); }
-  .pill.fail { background: rgba(229,72,77,0.15); color: var(--fail); }
-  details.case { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin: 10px 0; overflow: hidden; }
-  details.case[open] { border-color: var(--accent); }
-  summary { cursor: pointer; padding: 12px 16px; display: flex; align-items: center; gap: 14px; list-style: none; }
-  summary::-webkit-details-marker { display: none; }
-  .case-id { font-weight: 600; flex: 0 0 auto; min-width: 120px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
-  .confbar { position: relative; flex: 1; height: 20px; background: var(--panel2); border-radius: 6px; overflow: hidden; min-width: 100px; }
-  .conffill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--fail), var(--sim), var(--pass)); opacity: 0.55; }
-  .conflabel { position: absolute; right: 8px; top: 0; line-height: 20px; font-size: 11px; font-family: ui-monospace, monospace; }
-  .case-body { padding: 4px 16px 16px; border-top: 1px solid var(--line); }
-  .field { margin: 10px 0 4px; }
-  .output { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, monospace; font-size: 13px; color: var(--ink); }
-  .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 14px; }
-  .checks h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
-  .checks ul { list-style: none; padding: 0; margin: 0; }
-  .checks li { padding: 3px 0; font-size: 13px; }
-  .checks li.ok { color: var(--pass); } .checks li.no { color: var(--fail); }
-  .checks code { background: var(--panel2); padding: 1px 5px; border-radius: 4px; color: var(--ink); }
-  .rationale { color: var(--muted); }
-  .sim { color: var(--sim); font-weight: 700; font-size: 11px; }
+  section > h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+    border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+  .pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; letter-spacing: 0.04em;
+    flex: 0 0 auto; }
+  .pill.pass { background: var(--pass-bg); color: var(--pass); }
+  .pill.fail { background: var(--fail-bg); color: var(--fail); }
+  .pill.error { background: var(--error-bg); color: var(--error); }
+  details.case { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin: 10px 0; }
+  summary { cursor: pointer; padding: 12px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .case-id { font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .tally { color: var(--muted); font-size: 12px; }
+  .case-body { padding: 0 16px 16px; border-top: 1px solid var(--line); }
+  .case-body h4 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--muted); }
+  .case-body p { margin: 0; }
+  .answer { margin: 0; background: var(--inset); border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere;
+    font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .grades { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grades ul { list-style: none; padding: 0; margin: 0; }
+  .grades li { padding: 3px 0; font-size: 14px; }
+  .kind { color: var(--muted); }
+  code { background: var(--inset); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  .rationale { color: var(--muted); font-size: 13px; margin-left: 20px; }
+  .ok { color: var(--pass); font-weight: 600; } .no { color: var(--fail); font-weight: 600; }
   .muted { color: var(--muted); }
-  .note { margin-top: 40px; padding: 16px 18px; background: var(--panel); border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 13px; }
-  .mockbadge { display: inline-block; background: rgba(217,164,65,0.18); color: var(--sim); border: 1px solid rgba(217,164,65,0.4); padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-  @media (max-width: 640px) { .stats, .checks { grid-template-columns: 1fr; } }
+  .errorbox { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--error-bg);
+    color: var(--ink); }
+  .note { margin-top: 36px; padding: 14px 16px; border: 1px dashed var(--line); border-radius: 10px;
+    color: var(--muted); font-size: 13px; }
+  @media (max-width: 640px) { .stats { grid-template-columns: 1fr 1fr; } .grades { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>evalcard report card</h1>
-    <div class="sub">Cases: <code>${esc(run.source)}</code> · Model: ${esc(run.model)} · ${esc(run.timestamp)} ${run.mock ? '<span class="mockbadge">MOCK MODE</span>' : ''}</div>
+    <h1>evalcard report</h1>
+    <div class="sub">
+      Cases: <code>${esc(run.source)}</code> · Assistant model: ${esc(run.model)}${run.mock ? ' (mock fixtures)' : ''} · ${esc(run.timestamp)}
+    </div>
   </header>
 
-  <div class="verdict ${verdictClass}">
-    <h2>${esc(v.headline)}</h2>
-    <p>${esc(v.reason)}</p>
+  <div class="verdict ${verdict.verdict}">
+    <h2>${esc(verdict.headline)}</h2>
+    <p>${esc(verdict.reason)}</p>
   </div>
 
   <div class="stats">
-    <div class="stat"><div class="n">${pct}%</div><div class="l">Pass rate</div></div>
-    <div class="stat"><div class="n">${passedCount}/${run.results.length}</div><div class="l">Cases passed</div></div>
-    <div class="stat"><div class="n">${run.meanConfidence.toFixed(2)}</div><div class="l">Mean confidence</div></div>
+    ${stat(formatPercent(run.passRate), 'Pass rate')}
+    ${stat(String(counts.passed), 'Passed')}
+    ${stat(String(counts.failed), 'Failed')}
+    ${stat(String(counts.errored), 'Not graded')}
   </div>
 
   <section>
     <h3>Change since last run</h3>
-    ${regressionHtml}
+    ${renderRegression(regression)}
   </section>
 
   <section>
     <h3>Cases</h3>
-    ${cases}
+    ${run.results.map(renderCase).join('\n')}
   </section>
 
   <div class="note">
-    <strong>How to read this.</strong> Rubric grades come from an LLM judge running the
-    <em>same model family</em> as the assistant under test — they are labeled
-    <span class="sim">[SIMULATED]</span>, so per-case confidence is capped at 0.80. This is
-    decision support, not an independent audit. A human owns the final ship call.
+    <strong>How to read this.</strong> The text checks are exact. Rubric criteria are graded by a
+    language model, which can be wrong in either direction, so read the rationale before acting
+    on a rubric result.
   </div>
 </div>
 </body>
-</html>`;
+</html>
+`;
 }

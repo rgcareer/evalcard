@@ -1,28 +1,34 @@
-// Deterministic grading + the Victoria §7 computed-confidence rule.
+// Text checks and the pass/fail/error rule for a case. No model is involved.
 
-import type { DeterministicCheck, DeterministicResult, EvalCase, JudgeResult } from './types.js';
+import type {
+  CaseError,
+  CaseResult,
+  CaseStatus,
+  CheckResult,
+  CriterionResult,
+  EvalCase,
+  RunCounts,
+} from './types.js';
 
-/** Run include/exclude/regex checks against the model output. No LLM involved. */
-export function gradeDeterministic(testCase: EvalCase, output: string): DeterministicResult {
-  const checks: DeterministicCheck[] = [];
+/** Run the must_include, must_not_include and must_match checks against an answer. */
+export function runChecks(testCase: EvalCase, output: string): CheckResult[] {
   const haystack = output.toLowerCase();
+  const checks: CheckResult[] = [];
 
-  for (const needle of testCase.must_include) {
+  for (const phrase of testCase.must_include) {
     checks.push({
       kind: 'must_include',
-      target: needle,
-      passed: haystack.includes(needle.toLowerCase()),
+      target: phrase,
+      passed: haystack.includes(phrase.toLowerCase()),
     });
   }
-
-  for (const needle of testCase.must_not_include) {
+  for (const phrase of testCase.must_not_include) {
     checks.push({
       kind: 'must_not_include',
-      target: needle,
-      passed: !haystack.includes(needle.toLowerCase()),
+      target: phrase,
+      passed: !haystack.includes(phrase.toLowerCase()),
     });
   }
-
   for (const pattern of testCase.must_match) {
     // parseCases has already rejected patterns that do not compile.
     checks.push({
@@ -31,66 +37,37 @@ export function gradeDeterministic(testCase: EvalCase, output: string): Determin
       passed: new RegExp(pattern, 'i').test(output),
     });
   }
-
-  const passed = checks.filter((c) => c.passed).length;
-  return {
-    total: checks.length,
-    passed,
-    checks,
-    allPassed: checks.every((c) => c.passed),
-  };
+  return checks;
 }
 
 /**
- * Compute per-case confidence — the Victoria 4.0 §7 port.
+ * Decide a case's status.
  *
- * Victoria's rule: "confidence is computed, not felt." Here the two computable
- * inputs available per eval case are:
- *   - deterministicScore: fraction of hard string/regex checks that passed
- *   - judge.agreement:    fraction of rubric criteria the judge passed
- *
- * We blend them (deterministic checks are objective, so they weigh more) and
- * then apply Victoria's HARD CAP: the judge is same-model, so it is [SIMULATED],
- * and a simulated checker "never exceeds 0.80". That cap is the honesty feature.
- *
- * If there are no deterministic checks, confidence rests entirely on the judge
- * (and is still capped). If there are no rubric criteria, confidence rests
- * entirely on the deterministic checks (no simulated-checker cap needed, because
- * no simulated judgment contributed).
+ * A known failure is a failure even if something else went wrong: a missing
+ * required phrase fails the case whether or not the judge could be reached.
+ * Otherwise an error means the result is unknown, and unknown is not a pass.
  */
-export const SIMULATED_CONFIDENCE_CAP = 0.8;
-
-export function computeConfidence(deterministic: DeterministicResult, judge: JudgeResult): number {
-  const hasDet = deterministic.total > 0;
-  const hasJudge = judge.criteria.length > 0;
-
-  const detScore = hasDet ? deterministic.passed / deterministic.total : 1;
-  const judgeScore = hasJudge ? judge.agreement : 1;
-
-  let confidence: number;
-  if (hasDet && hasJudge) {
-    // Deterministic weighs 0.6, judge 0.4 — objective checks are more trustworthy.
-    confidence = detScore * 0.6 + judgeScore * 0.4;
-  } else if (hasDet) {
-    confidence = detScore;
-  } else {
-    confidence = judgeScore;
-  }
-
-  // Victoria hard cap: any [SIMULATED] checker contribution caps confidence.
-  if (hasJudge && judge.independence === '[SIMULATED]') {
-    confidence = Math.min(confidence, SIMULATED_CONFIDENCE_CAP);
-  }
-
-  return round2(confidence);
+export function caseStatus(
+  checks: readonly CheckResult[],
+  criteria: readonly CriterionResult[],
+  error: CaseError | null,
+): CaseStatus {
+  if (checks.some((c) => !c.passed) || criteria.some((c) => !c.passed)) return 'fail';
+  if (error) return 'error';
+  return 'pass';
 }
 
-/** A case passes only if every deterministic check AND every rubric criterion pass. */
-export function casePassed(deterministic: DeterministicResult, judge: JudgeResult): boolean {
-  const judgeAllPass = judge.criteria.length === 0 || judge.criteria.every((c) => c.passed);
-  return deterministic.allPassed && judgeAllPass;
+export function countResults(results: readonly CaseResult[]): RunCounts {
+  const count = (status: CaseStatus) => results.filter((r) => r.status === status).length;
+  return {
+    total: results.length,
+    passed: count('pass'),
+    failed: count('fail'),
+    errored: count('error'),
+  };
 }
 
-export function round2(n: number): number {
-  return Math.round(n * 100) / 100;
+/** passed / total, deliberately not rounded: 179 of 200 is 0.895, not 0.90. */
+export function passRate(counts: RunCounts): number {
+  return counts.total > 0 ? counts.passed / counts.total : 0;
 }

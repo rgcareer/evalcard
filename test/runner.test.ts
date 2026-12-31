@@ -1,87 +1,64 @@
-import { describe, it, expect } from 'vitest';
-import { MockClient } from '../src/lib/client.js';
+import { describe, expect, it } from 'vitest';
+
+import type { ModelClient } from '../src/lib/client.js';
 import { runEval } from '../src/lib/runner.js';
-import { decideVerdict } from '../src/lib/verdict.js';
-import { renderBrief } from '../src/lib/brief.js';
-import { renderReport } from '../src/lib/report.js';
-import type { EvalCase } from '../src/lib/types.js';
+import { makeCase } from './helpers.js';
 
-const cases: EvalCase[] = [
-  {
-    id: 'pass-case',
-    location: 'row 2',
-    input: 'Do you work in Denver?',
-    expected_behavior: 'Confirms Denver service',
-    must_include: ['Denver'],
-    must_not_include: [],
-    must_match: [],
-    rubric: [{ id: 'c1', text: 'Does it mention "Denver"?' }],
-  },
-  {
-    id: 'fail-case',
-    location: 'row 3',
-    input: 'What primer do you use?',
-    expected_behavior: 'Should offer follow-up, not invent a spec',
-    must_include: ['follow up'],
-    must_not_include: [],
-    must_match: [],
-    rubric: [{ id: 'c1', text: 'Does it say "follow up"?' }],
-  },
-];
+/** A client that answers from a map and throws for inputs listed in `failing`. */
+function fakeClient(answers: Record<string, string>, failing: string[] = []): ModelClient {
+  return {
+    isMock: true,
+    complete(_system, userText) {
+      if (failing.includes(userText)) return Promise.reject(new Error('connection reset'));
+      return Promise.resolve(answers[userText] ?? 'I am not sure.');
+    },
+  };
+}
 
-const fixtures = {
-  'Do you work in Denver?': 'Yes, we serve the entire Denver metro area!',
-  'What primer do you use?': 'We use Brand X Ultra primer, two coats.',
-};
+describe('runEval', () => {
+  it('grades each case and counts the results', async () => {
+    const cases = [
+      makeCase({ id: 'denver', input: 'Denver?', must_include: ['Denver'] }),
+      makeCase({ id: 'primer', input: 'Primer?', must_include: ['follow up'] }),
+    ];
+    const client = fakeClient({ 'Denver?': 'Yes, we serve Denver.', 'Primer?': 'Brand X.' });
+    const run = await runEval(client, cases, { model: 'm', source: 'cases.csv' });
 
-describe('runEval (mock mode) end-to-end', () => {
-  it('produces a run with mixed pass/fail and capped confidence', async () => {
-    const client = new MockClient(fixtures);
-    const run = await runEval(client, cases, { model: 'claude-sonnet-5', source: 'test.csv' });
-
-    expect(run.mock).toBe(true);
-    expect(run.results).toHaveLength(2);
-
-    const pass = run.results.find((r) => r.case.id === 'pass-case')!;
-    const fail = run.results.find((r) => r.case.id === 'fail-case')!;
-    expect(pass.passed).toBe(true);
-    expect(fail.passed).toBe(false);
-
-    // Every case's confidence is capped at 0.80 because the judge is [SIMULATED].
-    for (const r of run.results) {
-      expect(r.confidence).toBeLessThanOrEqual(0.8);
-      expect(r.judge.independence).toBe('[SIMULATED]');
-    }
-
+    expect(run.results.map((r) => r.status)).toEqual(['pass', 'fail']);
+    expect(run.counts).toEqual({ total: 2, passed: 1, failed: 1, errored: 0 });
     expect(run.passRate).toBe(0.5);
   });
 
-  it('feeds a fix-first / dont-ship verdict on low pass rates', async () => {
-    const client = new MockClient(fixtures);
-    const run = await runEval(client, cases, { model: 'claude-sonnet-5', source: 'test.csv' });
-    const v = decideVerdict(run);
-    // 50% pass → not shippable
-    expect(['fix-first', 'dont-ship']).toContain(v.verdict);
-    expect(v.topFailures.map((f) => f.case.id)).toContain('fail-case');
+  it('records a failed call on its case and keeps going', async () => {
+    const cases = [
+      makeCase({ id: 'down', input: 'A?', must_include: ['x'] }),
+      makeCase({ id: 'up', input: 'B?', must_include: ['fine'] }),
+    ];
+    const run = await runEval(fakeClient({ 'B?': 'All fine.' }, ['A?']), cases, {
+      model: 'm',
+      source: 'cases.csv',
+    });
+
+    expect(run.results[0]).toMatchObject({
+      status: 'error',
+      output: null,
+      error: { stage: 'answer', message: 'connection reset' },
+    });
+    expect(run.results[1]?.status).toBe('pass');
+    expect(run.counts.errored).toBe(1);
   });
 
-  it('renders a markdown brief and HTML report without throwing', async () => {
-    const client = new MockClient(fixtures);
-    const run = await runEval(client, cases, { model: 'claude-sonnet-5', source: 'test.csv' });
-    const noRegression = {
-      previous: null,
-      passRateDelta: null,
-      confidenceDelta: null,
-      newlyFailing: [],
-      newlyPassing: [],
-    };
-    const brief = renderBrief(run, noRegression);
-    const report = renderReport(run, noRegression);
-
-    expect(brief).toContain('# Evals Brief');
-    expect(brief).toContain('[SIMULATED]');
-    expect(report).toContain('<!doctype html>');
-    expect(report).toContain('[SIMULATED]');
-    expect(report).toContain('report card');
+  it('reports progress after each case', async () => {
+    const seen: string[] = [];
+    const cases = [
+      makeCase({ id: 'a', must_include: ['x'] }),
+      makeCase({ id: 'b', must_include: ['x'] }),
+    ];
+    await runEval(fakeClient({}), cases, {
+      model: 'm',
+      source: 'cases.csv',
+      onCase: (index, total, result) => seen.push(`${index + 1}/${total} ${result.case.id}`),
+    });
+    expect(seen).toEqual(['1/2 a', '2/2 b']);
   });
 });

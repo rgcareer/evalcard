@@ -1,89 +1,76 @@
-// Turn a run into a plain-English ship decision for the Evals Brief.
+// Turn a run's counts into a ship decision.
 
-import type { CaseResult, RunResult } from './types.js';
+import type { RunCounts } from './types.js';
+import { passRate } from './grade.js';
+import { formatPercent } from './format.js';
 
-export type Verdict = 'ship' | 'fix-first' | 'dont-ship';
+export type Verdict = 'ship' | 'fix-first' | 'dont-ship' | 'incomplete';
 
 export interface VerdictReport {
   verdict: Verdict;
   headline: string;
   reason: string;
-  topFailures: CaseResult[];
-  improvements: string[];
+}
+
+/** Below this pass rate the verdict is "don't ship" rather than "fix first". */
+export const DONT_SHIP_BELOW = 0.6;
+
+/**
+ * The rule, in order:
+ *
+ * 1. Any case that could not be graded: no verdict. A run that did not finish
+ *    says nothing about the cases it skipped.
+ * 2. Every case passed: ship.
+ * 3. Otherwise something failed, and a failure of any kind (a text check or a
+ *    rubric criterion) blocks ship. The pass rate, unrounded, only decides how
+ *    bad it is: fix first at or above DONT_SHIP_BELOW, don't ship below it.
+ */
+export function decideVerdict(counts: RunCounts): VerdictReport {
+  const { total, passed, failed, errored } = counts;
+  const cases = (n: number) => `${n} ${n === 1 ? 'case' : 'cases'}`;
+
+  if (total === 0) {
+    return {
+      verdict: 'incomplete',
+      headline: 'NO VERDICT',
+      reason: 'The run has no cases, so there is nothing to base a verdict on.',
+    };
+  }
+  if (errored > 0) {
+    return {
+      verdict: 'incomplete',
+      headline: 'NO VERDICT',
+      reason:
+        `${errored} of ${cases(total)} could not be graded (${passed} passed, ${failed} failed). ` +
+        'An ungraded case is not a pass. Fix the errors and run again.',
+    };
+  }
+  if (failed === 0) {
+    return { verdict: 'ship', headline: 'SHIP', reason: `All ${cases(total)} passed.` };
+  }
+
+  const rate = passRate(counts);
+  const summary = `${passed} of ${cases(total)} passed (${formatPercent(rate)})`;
+  if (rate >= DONT_SHIP_BELOW) {
+    return {
+      verdict: 'fix-first',
+      headline: 'FIX FIRST',
+      reason: `${summary}. A failing case blocks shipping, whatever the pass rate.`,
+    };
+  }
+  return {
+    verdict: 'dont-ship',
+    headline: "DON'T SHIP",
+    reason: `${summary}, under the ${formatPercent(DONT_SHIP_BELOW)} floor. This needs rework, not a patch.`,
+  };
 }
 
 /**
- * Decision thresholds (deliberately conservative — this is a safety brief):
- *   - pass rate >= 0.9 AND no deterministic-check failures → ship
- *   - pass rate >= 0.6, or a high pass rate with a deterministic failure → fix-first
- *   - else → don't-ship
- *
- * A failed deterministic check always blocks "ship", whatever the pass rate: those
- * checks are hard evidence (a forbidden phrase appeared, a required one didn't),
- * so a brief must never say "no blocking failures" while listing one. An early
- * committed sample brief did exactly that — see test/verdict-fail-closed.test.ts.
- *
- * Because the judge is [SIMULATED], the brief always states that a human sign-off
- * is still required — the tool advises, it does not authorize.
+ * Process exit code for a verdict:
+ * 0 ship, 1 the assistant did not meet the bar, 2 the run could not give a verdict.
  */
-export function decideVerdict(run: RunResult): VerdictReport {
-  const failures = run.results.filter((r) => !r.passed);
-  const topFailures = [...failures].sort((a, b) => a.confidence - b.confidence).slice(0, 5);
-  const deterministicFailures = run.results.filter((r) => !r.deterministic.allPassed);
-
-  let verdict: Verdict;
-  let headline: string;
-  let reason: string;
-
-  const pct = Math.round(run.passRate * 100);
-
-  if (run.passRate >= 0.9 && deterministicFailures.length === 0) {
-    verdict = 'ship';
-    headline = 'SHIP (with human sign-off)';
-    reason = `${pct}% of cases passed. No blocking failures detected by the automated checks. A human should still eyeball the flagged cases before release.`;
-  } else if (run.passRate >= 0.9) {
-    verdict = 'fix-first';
-    headline = 'FIX FIRST';
-    reason = `${pct}% of cases passed, but ${deterministicFailures.length} case${deterministicFailures.length === 1 ? '' : 's'} failed a deterministic check (a required phrase missing or a forbidden one present). Hard failures block "ship" regardless of the pass rate — fix them and re-run.`;
-  } else if (run.passRate >= 0.6) {
-    verdict = 'fix-first';
-    headline = 'FIX FIRST';
-    reason = `${pct}% of cases passed. Some cases fail their must-include / must-not-include checks or rubric. Fix the top failures below and re-run before shipping.`;
-  } else {
-    verdict = 'dont-ship';
-    headline = "DON'T SHIP";
-    reason = `Only ${pct}% of cases passed. Too many failures to release safely. Rework the prompt or the assistant and re-run.`;
-  }
-
-  const improvements = buildImprovements(topFailures);
-
-  return { verdict, headline, reason, topFailures, improvements };
-}
-
-function buildImprovements(topFailures: CaseResult[]): string[] {
-  const tips = new Set<string>();
-  for (const f of topFailures) {
-    for (const check of f.deterministic.checks) {
-      if (check.passed) continue;
-      if (check.kind === 'must_include') {
-        tips.add(
-          `Case "${f.case.id}": output never mentioned "${check.target}" — make the assistant address this explicitly.`,
-        );
-      } else if (check.kind === 'must_not_include') {
-        tips.add(
-          `Case "${f.case.id}": output contained the forbidden phrase "${check.target}" — add a guardrail against it.`,
-        );
-      } else {
-        tips.add(
-          `Case "${f.case.id}": output did not match the required pattern /${check.target}/.`,
-        );
-      }
-    }
-    for (const c of f.judge.criteria) {
-      if (!c.passed) {
-        tips.add(`Case "${f.case.id}": rubric miss — ${c.text} (${c.rationale})`);
-      }
-    }
-  }
-  return [...tips].slice(0, 10);
+export function exitCodeFor(verdict: Verdict): 0 | 1 | 2 {
+  if (verdict === 'ship') return 0;
+  if (verdict === 'incomplete') return 2;
+  return 1;
 }

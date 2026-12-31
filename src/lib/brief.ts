@@ -1,113 +1,76 @@
-// Generate evals-brief.md — the exec-safe "is this safe to ship?" summary.
-// Plain English, no jargon, decision-first.
+// evals-brief.md: a one-page summary for the person deciding whether to ship.
 
+import { explainProblems, formatPercent, truncate } from './format.js';
 import type { RegressionDelta } from './store.js';
 import type { RunResult } from './types.js';
 import { decideVerdict } from './verdict.js';
 
+const MAX_CASES_LISTED = 10;
+
 export function renderBrief(run: RunResult, regression: RegressionDelta): string {
-  const v = decideVerdict(run);
-  const pct = Math.round(run.passRate * 100);
-  const passedCount = run.results.filter((r) => r.passed).length;
+  const verdict = decideVerdict(run.counts);
+  const { counts } = run;
   const lines: string[] = [];
 
-  lines.push(`# Evals Brief`);
-  lines.push('');
-  lines.push(`**Verdict: ${v.headline}**`);
-  lines.push('');
-  lines.push(v.reason);
-  lines.push('');
-  lines.push(`## The numbers`);
-  lines.push('');
-  lines.push(`- **Pass rate:** ${pct}% (${passedCount} of ${run.results.length} cases)`);
-  lines.push(`- **Mean confidence:** ${run.meanConfidence.toFixed(2)} / 1.00`);
-  lines.push(
-    `- **Model tested:** ${run.model}${run.mock ? ' _(MOCK MODE — fixture responses, not the live model)_' : ''}`,
-  );
-  lines.push(`- **Cases from:** \`${run.source}\``);
-  lines.push('');
+  lines.push('# Evals brief', '');
+  lines.push(`**Verdict: ${verdict.headline}**`, '');
+  lines.push(verdict.reason, '');
 
-  // Regression section
-  lines.push(`## Change since last run`);
-  lines.push('');
-  if (!regression.previous) {
-    lines.push(
-      `This is the first recorded run for these cases — no baseline to compare against yet.`,
-    );
+  lines.push('## The numbers', '');
+  lines.push(`- Passed: ${counts.passed} of ${counts.total} (${formatPercent(run.passRate)})`);
+  lines.push(`- Failed: ${counts.failed}`);
+  lines.push(`- Not graded: ${counts.errored}`);
+  lines.push(
+    `- Assistant model: ${run.model}${run.mock ? ' (mock fixtures, not the live model)' : ''}`,
+  );
+  lines.push(`- Cases file: \`${run.source}\``);
+  lines.push(`- Run started: ${run.timestamp}`, '');
+
+  lines.push('## Change since last run', '');
+  if (!regression.previous || regression.passRateDelta === null) {
+    lines.push('This is the first recorded run for these cases, so there is nothing to compare.');
   } else {
-    const pr = regression.passRateDelta ?? 0;
-    const arrow = pr > 0 ? '▲ up' : pr < 0 ? '▼ DOWN' : '— no change';
-    lines.push(`- Pass rate ${arrow} ${Math.abs(Math.round(pr * 100))}% vs the previous run.`);
+    const points = Math.round(regression.passRateDelta * 1000) / 10;
+    const direction = points > 0 ? `up ${points}` : points < 0 ? `down ${-points}` : 'unchanged, 0';
+    lines.push(`- Pass rate is ${direction} points against the previous run.`);
     if (regression.newlyFailing.length > 0) {
-      lines.push(
-        `- **Regressions (passed before, fail now):** ${regression.newlyFailing.join(', ')}`,
-      );
+      lines.push(`- Passed before, not now: ${regression.newlyFailing.join(', ')}`);
     }
     if (regression.newlyPassing.length > 0) {
       lines.push(`- Fixed since last run: ${regression.newlyPassing.join(', ')}`);
     }
     if (regression.newlyFailing.length === 0 && regression.newlyPassing.length === 0) {
-      lines.push(`- No individual case flipped pass/fail since the previous run.`);
+      lines.push('- No case changed between pass and not-pass.');
     }
   }
   lines.push('');
 
-  // Top failures
-  lines.push(`## Top failures`);
-  lines.push('');
-  if (v.topFailures.length === 0) {
-    lines.push(`No failing cases. 🎉`);
+  const notPassing = run.results.filter((r) => r.status !== 'pass');
+  lines.push('## What needs attention', '');
+  if (notPassing.length === 0) {
+    lines.push('Nothing. Every case passed.', '');
   } else {
-    for (const f of v.topFailures) {
-      lines.push(`### ${f.case.id}`);
-      lines.push(`- **Asked:** ${truncate(f.case.input, 160)}`);
-      lines.push(`- **Wanted:** ${f.case.expected_behavior || '(no expected behavior stated)'}`);
-      const failedDet = f.deterministic.checks.filter((c) => !c.passed);
-      for (const c of failedDet) {
-        lines.push(`- ❌ ${describeCheck(c.kind)}: \`${c.target}\``);
-      }
-      const failedJudge = f.judge.criteria.filter((c) => !c.passed);
-      for (const c of failedJudge) {
-        lines.push(`- ❌ Rubric: ${c.text} — ${c.rationale}`);
-      }
+    for (const result of notPassing.slice(0, MAX_CASES_LISTED)) {
+      const label = result.status === 'error' ? 'not graded' : 'failed';
+      lines.push(`### ${result.case.id} (${label}, ${result.case.location})`, '');
+      lines.push(`- Asked: ${truncate(result.case.input, 200)}`);
+      if (result.case.expected_behavior) lines.push(`- Wanted: ${result.case.expected_behavior}`);
+      for (const problem of explainProblems(result)) lines.push(`- ${problem}`);
       lines.push('');
     }
+    if (notPassing.length > MAX_CASES_LISTED) {
+      const rest = notPassing.length - MAX_CASES_LISTED;
+      lines.push(`${rest} more in report.html.`, '');
+    }
   }
 
-  // What to improve
-  lines.push(`## What to improve`);
-  lines.push('');
-  if (v.improvements.length === 0) {
-    lines.push(`Nothing flagged. Keep an eye on confidence over time.`);
-  } else {
-    for (const tip of v.improvements) lines.push(`- ${tip}`);
-  }
-  lines.push('');
-
-  // Honesty footer — the Victoria independence label.
-  lines.push(`---`);
-  lines.push('');
+  lines.push('## How to read this', '');
   lines.push(
-    `> **How to read this.** The rubric grades were produced by an LLM judge running the **same model family** as the assistant under test, so they are labeled **[SIMULATED]** — helpful signal, not an independent audit. Per-case confidence is therefore capped at 0.80. This brief is decision _support_; a human still owns the final ship/no-ship call.`,
+    'The text checks (must_include, must_not_include, must_match) are exact. ' +
+      'Rubric criteria are graded by a language model, which can be wrong in either ' +
+      'direction, so read the rationale before acting on a rubric result. ' +
+      'report.html has every answer and every grade.',
+    '',
   );
-  lines.push('');
-
   return lines.join('\n');
-}
-
-function describeCheck(kind: string): string {
-  switch (kind) {
-    case 'must_include':
-      return 'Missing required phrase';
-    case 'must_not_include':
-      return 'Contained forbidden phrase';
-    case 'must_match':
-      return 'Did not match required pattern';
-    default:
-      return 'Check failed';
-  }
-}
-
-function truncate(s: string, n: number): string {
-  return s.length <= n ? s : s.slice(0, n - 1) + '…';
 }

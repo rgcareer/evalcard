@@ -1,5 +1,5 @@
 // Persist runs to a local runs.json so we can show a regression delta vs the
-// previous run. This is the ONLY database in the project (scope-locked).
+// previous run.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import type { RunResult, StoredRun } from './types.js';
@@ -7,7 +7,6 @@ import type { RunResult, StoredRun } from './types.js';
 export interface RegressionDelta {
   previous: StoredRun | null;
   passRateDelta: number | null;
-  confidenceDelta: number | null;
   /** Cases that passed last run but fail now. */
   newlyFailing: string[];
   /** Cases that failed last run but pass now. */
@@ -16,15 +15,14 @@ export interface RegressionDelta {
 
 function toStored(run: RunResult): StoredRun {
   const casePass: Record<string, boolean> = {};
-  for (const r of run.results) casePass[r.case.id] = r.passed;
+  for (const r of run.results) casePass[r.case.id] = r.status === 'pass';
   return {
     timestamp: run.timestamp,
     model: run.model,
     source: run.source,
     passRate: run.passRate,
-    meanConfidence: run.meanConfidence,
-    passedCount: run.results.filter((r) => r.passed).length,
-    totalCount: run.results.length,
+    passedCount: run.counts.passed,
+    totalCount: run.counts.total,
     casePass,
   };
 }
@@ -52,14 +50,13 @@ export function computeRegression(path: string, current: RunResult): RegressionD
     return {
       previous: null,
       passRateDelta: null,
-      confidenceDelta: null,
       newlyFailing: [],
       newlyPassing: [],
     };
   }
 
   const currentPass: Record<string, boolean> = {};
-  for (const r of current.results) currentPass[r.case.id] = r.passed;
+  for (const r of current.results) currentPass[r.case.id] = r.status === 'pass';
 
   const newlyFailing: string[] = [];
   const newlyPassing: string[] = [];
@@ -72,8 +69,7 @@ export function computeRegression(path: string, current: RunResult): RegressionD
 
   return {
     previous,
-    passRateDelta: round2(current.passRate - previous.passRate),
-    confidenceDelta: round2(current.meanConfidence - previous.meanConfidence),
+    passRateDelta: current.passRate - previous.passRate,
     newlyFailing,
     newlyPassing,
   };
@@ -84,8 +80,4 @@ export function appendRun(path: string, run: RunResult): void {
   const runs = readRuns(path);
   runs.push(toStored(run));
   writeFileSync(path, JSON.stringify(runs, null, 2) + '\n', 'utf8');
-}
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
 }
