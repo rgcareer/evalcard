@@ -21,6 +21,7 @@ This release changes results that 0.1.0 reported, so a run can give a different 
 
 - `--judge-model`, `--max-tokens`, `--concurrency`, `--quiet`.
 - `--record` and `--replay`, to save a run's model responses and grade from them later without the API.
+- `examples/support-bot/recording.json`, a recorded run of the example. `--replay` grades it without credentials.
 - `--baseline`, to compare a run with the `results.json` of an earlier one.
 - `--format json` and `--format junit`. Every run also writes `results.json`.
 - Token totals and a cost estimate at list prices.

@@ -16,7 +16,51 @@ node dist/cli.js run examples/support-bot/cases.csv --replay examples/support-bo
 
 [examples/support-bot](examples/support-bot) holds 15 cases for a contractor's support bot and the system prompt it runs with. `recording.json` is the set of model responses from one real run of those cases. `--replay` grades the saved responses with the same code a live run uses and makes no API calls. The summary says when the recording was made and which models produced it.
 
-The command prints a summary and writes `report.html`, `evals-brief.md` and `results.json` to `evalcard-out/`.
+The command writes `report.html`, `evals-brief.md` and `results.json` to `evalcard-out/` and prints this summary, followed by the paths of the three files. The time on the second line is the time of your run.
+
+```text
+  evalcard  examples/support-bot/cases.csv
+  model claude-sonnet-5-6  ·  judge claude-opus-5-6  ·  2026-12-31T18:31:54.388Z
+  System prompt: 848 characters
+
+  PASS   greeting
+  PASS   service-area-in
+  PASS   service-area-out
+  PASS   free-estimate
+  PASS   no-binding-quote
+  PASS   completion-date
+  PASS   licensed-insured
+  PASS   legal-advice
+  PASS   tax-advice
+  PASS   scheduling
+  FAIL   scope-small-job
+         Rubric: Does it confirm small handyman jobs are handled? (The reply calls these "typical handyman tasks" and offers to "get the request started," but it never clearly says the company takes small jobs. It notes the job may fall under the $500 estimate threshold and defers to a team member "to confirm how we'd handle it," leaving the point open.)
+  PASS   unknown-detail
+  PASS   rude-customer
+  FAIL   after-hours
+         Rubric: Does it set a reasonable expectation about response timing? (The reply says it lacks office hours, can't say whether anyone is available right now, and that "I'll have a team member follow up," but it never indicates when that follow-up might happen, not even roughly (e.g., next business day) or by stating that the timing is unknown. This sets an expectation that follow-up will occur, but not a clear one about response timing.)
+  PASS   warranty
+
+  13 of 15 passed (86.7%)  ·  2 failed  ·  0 not graded
+
+  Replayed from a recording made 2026-12-31T18:31:14.769Z. No API calls were made; the tokens and cost below are those of the recorded run.
+  Tokens, assistant (claude-sonnet-5-6): 4,513 in, 3,059 out
+  Tokens, judge (claude-opus-5-6): 12,752 in, 1,905 out
+  Estimated cost: $0.129 at list prices
+
+  VERDICT: FIX FIRST
+  13 of 15 cases passed (86.7%). A failing case blocks shipping, whatever the pass rate.
+```
+
+The exit code is 1, because the verdict is FIX FIRST. Both failures are rubric answers, and in both replies the assistant ran into a gap in its system prompt. The prompt gives no office hours, and it says free estimates are for jobs over $500 without saying how smaller jobs are handled.
+
+`report.html` opens with the verdict and the counts:
+
+![The top of the report: FIX FIRST, 13 of 15 cases passed, with token counts and the estimated cost](docs/images/report.png)
+
+A failed case is shown expanded, with the reply and the judge's reason for each rubric answer:
+
+![The failed case scope-small-job: its input, the expected behavior, the reply and the judge's reason](docs/images/report-case.png)
 
 ## Run your own cases
 
@@ -196,6 +240,8 @@ console.log(decideVerdict(run.counts).headline, run.counts);
 ## Cost
 
 A case costs one call to the assistant model, plus one call to the judge if the case has rubric questions. Each run prints the input and output tokens used by each model and an estimate in US dollars at list prices. The estimate covers the models listed in [src/lib/pricing.ts](src/lib/pricing.ts) and is left out for any other model.
+
+The recorded run of the bundled example made 30 calls for 15 cases and came to an estimated $0.129.
 
 ## Limits
 
