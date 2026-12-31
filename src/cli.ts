@@ -7,9 +7,17 @@ import { dirname, join, resolve } from 'node:path';
 import { Command, InvalidArgumentError } from 'commander';
 
 import { renderBrief } from './lib/brief.js';
-import { AnthropicClient } from './lib/client.js';
+import { AnthropicClient, type ModelClient } from './lib/client.js';
 import { ConfigError } from './lib/errors.js';
 import { formatForPath, parseCases } from './lib/parse.js';
+import {
+  buildRecording,
+  parseRecording,
+  RecordingClient,
+  ReplayClient,
+  serializeRecording,
+  type Recording,
+} from './lib/recording.js';
 import { renderReport } from './lib/report.js';
 import { DEFAULT_CONCURRENCY, DEFAULT_MAX_TOKENS, runEval } from './lib/runner.js';
 import { appendRun, computeRegression } from './lib/store.js';
@@ -27,9 +35,18 @@ interface RunFlags {
   concurrency: number;
   quiet?: boolean;
   system?: string;
+  record?: string;
+  replay?: string;
   out: string;
   runs: string;
 }
+
+/** The flags whose values a recording fixes, with how they are spelled on the command line. */
+const RECORDED_FLAGS = [
+  ['model', '--model'],
+  ['judgeModel', '--judge-model'],
+  ['maxTokens', '--max-tokens'],
+] as const;
 
 function readTextFile(path: string, what: string): string {
   try {
@@ -49,10 +66,55 @@ function loadSystemPrompt(casesPath: string, explicit?: string): string | undefi
   return existsSync(beside) ? readTextFile(beside, 'system prompt').trim() : undefined;
 }
 
-async function run(casesFile: string, flags: RunFlags): Promise<void> {
+/**
+ * A replay runs with the models and token limit of the recording. A flag that
+ * asks for something else is a mistake worth stopping for: the result would be
+ * labelled with one model and hold another model's answers.
+ */
+function settingsFromRecording(recording: Recording, flags: RunFlags, command: Command): RunFlags {
+  const problems: string[] = [];
+  for (const [name, flag] of RECORDED_FLAGS) {
+    const given = command.getOptionValueSource(name) === 'cli';
+    if (given && flags[name] !== recording[name]) {
+      problems.push(
+        `${flag} ${flags[name]} does not match the recording, which was made with ${recording[name]}. ` +
+          `Drop ${flag}, or record again.`,
+      );
+    }
+  }
+  if (problems.length > 0) throw new ConfigError(problems);
+  return {
+    ...flags,
+    model: recording.model,
+    judgeModel: recording.judgeModel,
+    maxTokens: recording.maxTokens,
+  };
+}
+
+async function run(casesFile: string, givenFlags: RunFlags, command: Command): Promise<void> {
+  if (givenFlags.record !== undefined && givenFlags.replay !== undefined) {
+    throw new ConfigError('Use --record or --replay, not both.');
+  }
+
   const casesPath = resolve(casesFile);
   const cases = parseCases(readTextFile(casesPath, 'cases file'), formatForPath(casesPath));
-  const systemPrompt = loadSystemPrompt(casesPath, flags.system);
+  const systemPrompt = loadSystemPrompt(casesPath, givenFlags.system);
+
+  let flags = givenFlags;
+  let client: ModelClient;
+  let recorder: RecordingClient | undefined;
+  let replayedFrom: string | undefined;
+  if (flags.replay !== undefined) {
+    const recording = parseRecording(readTextFile(flags.replay, 'recording'), flags.replay);
+    flags = settingsFromRecording(recording, flags, command);
+    client = new ReplayClient(recording);
+    replayedFrom = recording.recordedAt;
+  } else if (flags.record !== undefined) {
+    recorder = new RecordingClient(new AnthropicClient());
+    client = recorder;
+  } else {
+    client = new AnthropicClient();
+  }
 
   if (flags.model === flags.judgeModel) {
     console.error(
@@ -61,12 +123,13 @@ async function run(casesFile: string, flags: RunFlags): Promise<void> {
     );
   }
 
-  const result = await runEval(new AnthropicClient(), cases, {
+  const result = await runEval(client, cases, {
     model: flags.model,
     judgeModel: flags.judgeModel,
     maxTokens: flags.maxTokens,
     concurrency: flags.concurrency,
     ...(systemPrompt ? { systemPrompt } : {}),
+    ...(replayedFrom ? { replayedFrom } : {}),
     source: casesFile,
     // Progress goes to stderr so stdout carries only the result.
     ...(flags.quiet
@@ -78,6 +141,27 @@ async function run(casesFile: string, flags: RunFlags): Promise<void> {
             ),
         }),
   });
+
+  if (recorder && flags.record !== undefined) {
+    const recordPath = resolve(flags.record);
+    mkdirSync(dirname(recordPath), { recursive: true });
+    const recording = buildRecording(
+      {
+        recordedAt: result.timestamp,
+        model: flags.model,
+        judgeModel: flags.judgeModel,
+        maxTokens: flags.maxTokens,
+      },
+      recorder.calls(),
+    );
+    writeFileSync(recordPath, serializeRecording(recording), 'utf8');
+    console.error(`Recorded ${recording.calls.length} model calls to ${recordPath}`);
+    if (result.counts.errored > 0) {
+      console.error(
+        'Note: calls that failed are not in the recording, so a replay will report those cases as errors.',
+      );
+    }
+  }
 
   const runsPath = resolve(flags.runs);
   const regression = computeRegression(runsPath, result);
@@ -139,9 +223,11 @@ program
   )
   .option('-q, --quiet', 'do not print a progress line per case')
   .option('-s, --system <promptOrPath>', 'system prompt of the assistant under test (text or file)')
+  .option('--record <file>', 'save every model response of this run to a file')
+  .option('--replay <file>', 'answer from a file written by --record instead of calling the API')
   .option('-o, --out <dir>', 'directory for report.html and evals-brief.md', 'evalcard-out')
   .option('--runs <path>', 'path to the runs.json history store', 'runs.json')
-  .action((casesFile: string, flags: RunFlags) => run(casesFile, flags));
+  .action((casesFile: string, flags: RunFlags, command: Command) => run(casesFile, flags, command));
 
 program.parseAsync(process.argv).catch((err: unknown) => {
   if (err instanceof ConfigError) {

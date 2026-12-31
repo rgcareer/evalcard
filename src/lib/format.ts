@@ -18,7 +18,7 @@ export function formatUsd(amount: number): string {
   return `$${amount.toFixed(amount > 0 && amount < 1 ? 3 : 2)}`;
 }
 
-/** Token totals and the cost estimate, one line each. */
+/** Token totals and the cost estimate, one line each, with a note first if the run was a replay. */
 export function usageLines(run: RunResult): string[] {
   const { answers, judge } = run.usage;
   const tokens = (u: { inputTokens: number; outputTokens: number }) =>
@@ -28,6 +28,12 @@ export function usageLines(run: RunResult): string[] {
       ? 'Estimated cost: not available, no list price on file for one of the models'
       : `Estimated cost: ${formatUsd(run.estimatedCostUsd)} at list prices`;
   return [
+    ...(run.replayedFrom === null
+      ? []
+      : [
+          `Replayed from a recording made ${run.replayedFrom}. No API calls were made; ` +
+            'the tokens and cost below are those of the recorded run.',
+        ]),
     `Tokens, assistant (${run.model}): ${tokens(answers)}`,
     `Tokens, judge (${run.judgeModel}): ${tokens(judge)}`,
     cost,

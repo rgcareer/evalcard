@@ -107,12 +107,21 @@ export interface RunResult {
   counts: RunCounts;
   /** passed / total, not rounded. 0 for an empty run. */
   passRate: number;
+  /**
+   * Tokens used. For a replayed run these are the recorded run's tokens: the
+   * replay itself used none.
+   */
   usage: RunUsage;
   /**
    * Estimated API cost in US dollars at list prices, or null when a model that
    * was used has no price in pricing.ts.
    */
   estimatedCostUsd: number | null;
+  /**
+   * When the answers were recorded, if this run was replayed from a recording
+   * instead of calling the API. Null for a live run.
+   */
+  replayedFrom: string | null;
 }
 
 /** A stored run trimmed to what runs.json needs for regression deltas. */

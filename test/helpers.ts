@@ -77,6 +77,7 @@ export function makeRun(results: CaseResult[], overrides: Partial<RunResult> = {
       judge: { inputTokens: 5600, outputTokens: 780 },
     },
     estimatedCostUsd: 0.0438,
+    replayedFrom: null,
     ...overrides,
   };
 }

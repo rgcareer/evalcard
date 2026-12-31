@@ -63,6 +63,16 @@ describe('renderSummary', () => {
     expect(unpriced).toContain('Estimated cost: not available');
   });
 
+  it('says so when the run was a replay', () => {
+    expect(text).not.toContain('Replayed');
+    const replayed = makeRun([passing('a')], { replayedFrom: '2026-12-30T12:00:00.000Z' });
+    expect(renderSummary(replayed, noBaseline)).toContain(
+      'Replayed from a recording made 2026-12-30T12:00:00.000Z. No API calls were made;',
+    );
+    expect(renderBrief(replayed, noBaseline)).toContain('- Replayed from a recording made');
+    expect(renderReport(replayed, noBaseline)).toContain('<p>Replayed from a recording made');
+  });
+
   it('emits no escape codes unless color is asked for', () => {
     expect(text).not.toContain('\x1b[');
     expect(renderSummary(mixedRun, noBaseline, { color: true })).toContain('\x1b[32m');

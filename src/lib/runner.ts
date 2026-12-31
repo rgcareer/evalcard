@@ -33,6 +33,11 @@ export interface RunOptions {
   concurrency?: number;
   /** The cases file, for display. */
   source: string;
+  /**
+   * Set when `client` replays a recording: the time the recording was made.
+   * It is copied to the result so reports can say the run was a replay.
+   */
+  replayedFrom?: string;
   /** Called as each case finishes. With concurrency above 1 that is not file order. */
   onCase?: (result: CaseResult, done: number, total: number) => void;
 }
@@ -72,6 +77,7 @@ export async function runEval(
     passRate: passRate(counts),
     usage,
     estimatedCostUsd: estimateRunCostUsd(options.model, options.judgeModel, usage),
+    replayedFrom: options.replayedFrom ?? null,
   };
 }
 
