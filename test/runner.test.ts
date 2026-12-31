@@ -104,6 +104,16 @@ describe('runEval', () => {
     });
   });
 
+  it('reports an empty reply as an error instead of letting it pass a must_not_include check', async () => {
+    const client = new FakeClient(() => '');
+    const run = await runEval(client, [makeCase({ must_not_include: ['guarantee'] })], options);
+    expect(run.results[0]).toMatchObject({
+      status: 'error',
+      output: null,
+      error: { stage: 'answer', message: 'The model returned an empty reply.' },
+    });
+  });
+
   it('records a failed call on its case and keeps going', async () => {
     const client = new FakeClient((request) => {
       if (request.user === 'A?') throw new ModelCallError('Could not reach the API: reset');

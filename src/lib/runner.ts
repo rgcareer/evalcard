@@ -130,6 +130,10 @@ async function runCase(
     if (reply.stopReason !== 'end_turn') {
       return answerError(`The model stopped early (stop reason "${reply.stopReason}").`);
     }
+    // An empty reply would pass any must_not_include check by saying nothing.
+    if (reply.text === '') {
+      return answerError('The model returned an empty reply.');
+    }
     answer = reply.text;
   } catch (err) {
     if (err instanceof ConfigError) throw err;
