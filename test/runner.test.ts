@@ -178,11 +178,27 @@ describe('runEval', () => {
       makeCase({ id: 'a', must_include: ['x'] }),
       makeCase({ id: 'b', must_include: ['x'] }),
     ];
-    await expect(runEval(client, cases, options)).rejects.toBeInstanceOf(ConfigError);
+    // One at a time, so the second case is never started.
+    await expect(runEval(client, cases, { ...options, concurrency: 1 })).rejects.toBeInstanceOf(
+      ConfigError,
+    );
     expect(client.requests).toHaveLength(1);
   });
 
-  it('reports progress after each case', async () => {
+  it('starts no new cases after a setup problem when running concurrently', async () => {
+    const client = new FakeClient(() => {
+      throw new ConfigError('No Anthropic credentials found.');
+    });
+    const cases = Array.from({ length: 10 }, (_, i) =>
+      makeCase({ id: `c${i}`, must_include: ['x'] }),
+    );
+    await expect(runEval(client, cases, { ...options, concurrency: 3 })).rejects.toBeInstanceOf(
+      ConfigError,
+    );
+    expect(client.requests).toHaveLength(3);
+  });
+
+  it('reports progress as each case finishes', async () => {
     const seen: string[] = [];
     const cases = [
       makeCase({ id: 'a', must_include: ['x'] }),
@@ -190,8 +206,83 @@ describe('runEval', () => {
     ];
     await runEval(new FakeClient(() => 'x'), cases, {
       ...options,
-      onCase: (index, total, result) => seen.push(`${index + 1}/${total} ${result.case.id}`),
+      concurrency: 1,
+      onCase: (result, done, total) =>
+        seen.push(`${done}/${total} ${result.case.id} ${result.status}`),
     });
-    expect(seen).toEqual(['1/2 a', '2/2 b']);
+    expect(seen).toEqual(['1/2 a pass', '2/2 b pass']);
+  });
+
+  it('runs cases concurrently up to the limit and keeps results in file order', async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const finished: string[] = [];
+    // Later cases answer sooner, so completion order differs from file order.
+    const delays: Record<string, number> = { q1: 40, q2: 30, q3: 20, q4: 10, q5: 5, q6: 1 };
+    const client = new FakeClient(async (request) => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, delays[request.user]));
+      inFlight -= 1;
+      finished.push(request.user);
+      return `answer to ${request.user}`;
+    });
+    const ids = Object.keys(delays);
+    const cases = ids.map((id) => makeCase({ id, input: id, must_include: ['answer'] }));
+    const run = await runEval(client, cases, { ...options, concurrency: 3 });
+
+    expect(peak).toBe(3);
+    expect(finished).not.toEqual(ids);
+    expect(run.results.map((r) => r.case.id)).toEqual(ids);
+    expect(run.results.map((r) => r.output)).toEqual(ids.map((id) => `answer to ${id}`));
+  });
+
+  it('rejects a concurrency that is not a whole number above 0', async () => {
+    const client = new FakeClient(() => 'x');
+    await expect(runEval(client, [makeCase()], { ...options, concurrency: 0 })).rejects.toThrow(
+      'concurrency must be a whole number above 0.',
+    );
+  });
+
+  it('totals tokens by model, including calls whose reply could not be used', async () => {
+    const client = new FakeClient((request) => {
+      if (isJudgeRequest(request)) {
+        return request.user.includes('B?')
+          ? { text: 'not json', usage: { inputTokens: 400, outputTokens: 50 } }
+          : { text: gradeAll(request, true), usage: { inputTokens: 300, outputTokens: 60 } };
+      }
+      if (request.user === 'C?') {
+        return {
+          text: 'cut',
+          stopReason: 'max_tokens',
+          usage: { inputTokens: 90, outputTokens: 64 },
+        };
+      }
+      return { text: 'Fine.', usage: { inputTokens: 100, outputTokens: 10 } };
+    });
+    const cases = [
+      makeCase({ id: 'a', input: 'A?', rubric: polite }),
+      makeCase({ id: 'b', input: 'B?', rubric: polite }),
+      makeCase({ id: 'c', input: 'C?', rubric: polite }),
+    ];
+    const run = await runEval(client, cases, options);
+
+    expect(run.usage).toEqual({
+      answers: { inputTokens: 290, outputTokens: 84 },
+      judge: { inputTokens: 700, outputTokens: 110 },
+    });
+    // Sonnet 5.6 at $2/$10 and Opus 5.6 at $4/$20 per million tokens.
+    expect(run.estimatedCostUsd).toBeCloseTo(
+      (290 * 2 + 84 * 10 + 700 * 4 + 110 * 20) / 1_000_000,
+      12,
+    );
+  });
+
+  it('gives no cost estimate for a model it has no price for', async () => {
+    const run = await runEval(new FakeClient(() => 'x'), [makeCase({ must_include: ['x'] })], {
+      ...options,
+      model: 'some-future-model',
+    });
+    expect(run.estimatedCostUsd).toBeNull();
   });
 });

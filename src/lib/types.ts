@@ -73,6 +73,20 @@ export interface CaseResult {
   error: CaseError | null;
 }
 
+/** Tokens billed for one call, or summed over several. Output includes thinking. */
+export interface TokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+}
+
+/** Tokens a run used, split by which model used them. */
+export interface RunUsage {
+  /** Calls to the assistant under test. */
+  answers: TokenUsage;
+  /** Calls to the judge. */
+  judge: TokenUsage;
+}
+
 export interface RunCounts {
   total: number;
   passed: number;
@@ -93,6 +107,12 @@ export interface RunResult {
   counts: RunCounts;
   /** passed / total, not rounded. 0 for an empty run. */
   passRate: number;
+  usage: RunUsage;
+  /**
+   * Estimated API cost in US dollars at list prices, or null when a model that
+   * was used has no price in pricing.ts.
+   */
+  estimatedCostUsd: number | null;
 }
 
 /** A stored run trimmed to what runs.json needs for regression deltas. */

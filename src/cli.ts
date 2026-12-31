@@ -11,18 +11,21 @@ import { AnthropicClient } from './lib/client.js';
 import { ConfigError } from './lib/errors.js';
 import { formatForPath, parseCases } from './lib/parse.js';
 import { renderReport } from './lib/report.js';
-import { DEFAULT_MAX_TOKENS, runEval } from './lib/runner.js';
+import { DEFAULT_CONCURRENCY, DEFAULT_MAX_TOKENS, runEval } from './lib/runner.js';
 import { appendRun, computeRegression } from './lib/store.js';
 import { renderSummary } from './lib/terminal.js';
 import { decideVerdict, exitCodeFor } from './lib/verdict.js';
 
 const DEFAULT_MODEL = 'claude-sonnet-5-6';
 const DEFAULT_JUDGE_MODEL = 'claude-opus-5-6';
+const PROGRESS_LABEL = { pass: 'pass ', fail: 'FAIL ', error: 'ERROR' } as const;
 
 interface RunFlags {
   model: string;
   judgeModel: string;
   maxTokens: number;
+  concurrency: number;
+  quiet?: boolean;
   system?: string;
   out: string;
   runs: string;
@@ -62,8 +65,18 @@ async function run(casesFile: string, flags: RunFlags): Promise<void> {
     model: flags.model,
     judgeModel: flags.judgeModel,
     maxTokens: flags.maxTokens,
+    concurrency: flags.concurrency,
     ...(systemPrompt ? { systemPrompt } : {}),
     source: casesFile,
+    // Progress goes to stderr so stdout carries only the result.
+    ...(flags.quiet
+      ? {}
+      : {
+          onCase: (caseResult, done, total) =>
+            console.error(
+              `[${done}/${total}] ${PROGRESS_LABEL[caseResult.status]} ${caseResult.case.id}`,
+            ),
+        }),
   });
 
   const runsPath = resolve(flags.runs);
@@ -118,6 +131,13 @@ program
     parsePositiveInt,
     DEFAULT_MAX_TOKENS,
   )
+  .option(
+    '--concurrency <n>',
+    'how many cases to run at once',
+    parsePositiveInt,
+    DEFAULT_CONCURRENCY,
+  )
+  .option('-q, --quiet', 'do not print a progress line per case')
   .option('-s, --system <promptOrPath>', 'system prompt of the assistant under test (text or file)')
   .option('-o, --out <dir>', 'directory for report.html and evals-brief.md', 'evalcard-out')
   .option('--runs <path>', 'path to the runs.json history store', 'runs.json')

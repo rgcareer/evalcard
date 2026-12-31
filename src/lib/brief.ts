@@ -1,6 +1,6 @@
 // evals-brief.md: a one-page summary for the person deciding whether to ship.
 
-import { explainProblems, formatPercent, truncate } from './format.js';
+import { explainProblems, formatPercent, truncate, usageLines } from './format.js';
 import type { RegressionDelta } from './store.js';
 import type { RunResult } from './types.js';
 import { decideVerdict } from './verdict.js';
@@ -23,7 +23,9 @@ export function renderBrief(run: RunResult, regression: RegressionDelta): string
   lines.push(`- Assistant model: ${run.model}`);
   lines.push(`- Rubric judged by: ${run.judgeModel}`);
   lines.push(`- Cases file: \`${run.source}\``);
-  lines.push(`- Run started: ${run.timestamp}`, '');
+  lines.push(`- Run started: ${run.timestamp}`);
+  for (const line of usageLines(run)) lines.push(`- ${line}`);
+  lines.push('');
 
   lines.push('## Change since last run', '');
   if (!regression.previous || regression.passRateDelta === null) {

@@ -6,8 +6,8 @@
 
 import { z } from 'zod';
 
-import type { ModelClient, TokenUsage } from './client.js';
-import type { CriterionResult, EvalCase } from './types.js';
+import type { ModelClient } from './client.js';
+import type { CriterionResult, EvalCase, TokenUsage } from './types.js';
 
 /**
  * Output ceiling for one judge call. Thinking counts toward it, so it is far

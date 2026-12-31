@@ -5,9 +5,20 @@ import type { ModelClient } from './client.js';
 import { ConfigError } from './errors.js';
 import { caseStatus, countResults, passRate, runChecks } from './grade.js';
 import { judgeCase } from './judge.js';
-import type { CaseError, CaseResult, CriterionResult, EvalCase, RunResult } from './types.js';
+import { mapInOrder } from './pool.js';
+import { estimateRunCostUsd } from './pricing.js';
+import type {
+  CaseError,
+  CaseResult,
+  CriterionResult,
+  EvalCase,
+  RunResult,
+  RunUsage,
+  TokenUsage,
+} from './types.js';
 
 export const DEFAULT_MAX_TOKENS = 4096;
+export const DEFAULT_CONCURRENCY = 4;
 
 export interface RunOptions {
   /** Model id of the assistant under test. */
@@ -16,12 +27,14 @@ export interface RunOptions {
   judgeModel: string;
   /** System prompt of the assistant under test. */
   systemPrompt?: string;
-  /** Output ceiling for each answer from the assistant under test. */
+  /** Output ceiling for each answer from the assistant under test. Default 4096. */
   maxTokens?: number;
+  /** How many cases are in flight at once. Default 4. */
+  concurrency?: number;
   /** The cases file, for display. */
   source: string;
-  /** Called after each case finishes. */
-  onCase?: (index: number, total: number, result: CaseResult) => void;
+  /** Called as each case finishes. With concurrency above 1 that is not file order. */
+  onCase?: (result: CaseResult, done: number, total: number) => void;
 }
 
 export async function runEval(
@@ -29,14 +42,24 @@ export async function runEval(
   cases: EvalCase[],
   options: RunOptions,
 ): Promise<RunResult> {
-  const timestamp = new Date().toISOString();
-  const results: CaseResult[] = [];
-
-  for (const [i, testCase] of cases.entries()) {
-    const result = await runCase(client, testCase, options);
-    results.push(result);
-    options.onCase?.(i, cases.length, result);
+  const concurrency = options.concurrency ?? DEFAULT_CONCURRENCY;
+  if (!Number.isInteger(concurrency) || concurrency < 1) {
+    throw new ConfigError('concurrency must be a whole number above 0.');
   }
+
+  const timestamp = new Date().toISOString();
+  const usage: RunUsage = {
+    answers: { inputTokens: 0, outputTokens: 0 },
+    judge: { inputTokens: 0, outputTokens: 0 },
+  };
+  let done = 0;
+
+  const results = await mapInOrder(cases, concurrency, async (testCase) => {
+    const result = await runCase(client, testCase, options, usage);
+    done += 1;
+    options.onCase?.(result, done, cases.length);
+    return result;
+  });
 
   const counts = countResults(results);
   return {
@@ -47,18 +70,27 @@ export async function runEval(
     results,
     counts,
     passRate: passRate(counts),
+    usage,
+    estimatedCostUsd: estimateRunCostUsd(options.model, options.judgeModel, usage),
   };
 }
 
+function add(total: TokenUsage, used: TokenUsage): void {
+  total.inputTokens += used.inputTokens;
+  total.outputTokens += used.outputTokens;
+}
+
 /**
- * Run one case. A call that fails is recorded on the case and the run goes on.
- * A ConfigError is different: it means no call can succeed (no credentials,
- * unknown model), so it is rethrown and stops the run.
+ * Run one case and add the tokens it used to `usage`. A call that fails is
+ * recorded on the case and the run goes on. A ConfigError is different: it
+ * means no call can succeed (no credentials, unknown model), so it is rethrown
+ * and stops the run.
  */
 async function runCase(
   client: ModelClient,
   testCase: EvalCase,
   options: RunOptions,
+  usage: RunUsage,
 ): Promise<CaseResult> {
   const maxTokens = options.maxTokens ?? DEFAULT_MAX_TOKENS;
   const answerError = (message: string): CaseResult => ({
@@ -78,6 +110,7 @@ async function runCase(
       user: testCase.input,
       maxTokens,
     });
+    add(usage.answers, reply.usage);
     // A partial or refused answer is not graded: its checks would describe
     // the cut-off, not the assistant.
     if (reply.stopReason === 'max_tokens') {
@@ -103,6 +136,7 @@ async function runCase(
   if (testCase.rubric.length > 0) {
     try {
       const outcome = await judgeCase(client, { model: options.judgeModel }, testCase, answer);
+      add(usage.judge, outcome.usage);
       if (outcome.ok) criteria = outcome.criteria;
       else error = { stage: 'judge', message: outcome.message };
     } catch (err) {

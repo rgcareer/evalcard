@@ -1,7 +1,7 @@
 // Plain-text summary for the terminal. Color is used only on a TTY and never
 // when NO_COLOR is set, so piped output stays clean.
 
-import { explainProblems, formatPercent } from './format.js';
+import { explainProblems, formatPercent, usageLines } from './format.js';
 import type { RegressionDelta } from './store.js';
 import type { CaseStatus, RunResult } from './types.js';
 import { decideVerdict } from './verdict.js';
@@ -79,6 +79,9 @@ export function renderSummary(
       lines.push(`  ${paint.green('Fixed since last run:')} ${regression.newlyPassing.join(', ')}`);
     }
   }
+
+  lines.push('');
+  for (const line of usageLines(run)) lines.push(paint.dim(`  ${line}`));
 
   const verdictPaint =
     verdict.verdict === 'ship'

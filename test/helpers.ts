@@ -72,6 +72,11 @@ export function makeRun(results: CaseResult[], overrides: Partial<RunResult> = {
     results,
     counts,
     passRate: passRate(counts),
+    usage: {
+      answers: { inputTokens: 1200, outputTokens: 340 },
+      judge: { inputTokens: 5600, outputTokens: 780 },
+    },
+    estimatedCostUsd: 0.0438,
     ...overrides,
   };
 }

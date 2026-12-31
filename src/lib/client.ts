@@ -5,6 +5,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 import { ConfigError } from './errors.js';
+import type { TokenUsage } from './types.js';
 
 export interface CompletionRequest {
   model: string;
@@ -14,11 +15,6 @@ export interface CompletionRequest {
   maxTokens: number;
   /** When set, the reply must be JSON that follows this schema (structured outputs). */
   jsonSchema?: Record<string, unknown>;
-}
-
-export interface TokenUsage {
-  inputTokens: number;
-  outputTokens: number;
 }
 
 export interface CompletionResponse {

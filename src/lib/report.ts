@@ -1,7 +1,7 @@
 // report.html: every case, its answer and every grade, in one self-contained
 // file. Inline CSS, no scripts, no external assets.
 
-import { formatPercent } from './format.js';
+import { formatPercent, usageLines } from './format.js';
 import type { RegressionDelta } from './store.js';
 import type { CaseResult, CaseStatus, RunResult } from './types.js';
 import { decideVerdict } from './verdict.js';
@@ -211,6 +211,13 @@ export function renderReport(run: RunResult, regression: RegressionDelta): strin
     ${stat(String(counts.failed), 'Failed')}
     ${stat(String(counts.errored), 'Not graded')}
   </div>
+
+  <section>
+    <h3>Usage</h3>
+    ${usageLines(run)
+      .map((line) => `<p>${esc(line)}</p>`)
+      .join('\n    ')}
+  </section>
 
   <section>
     <h3>Change since last run</h3>

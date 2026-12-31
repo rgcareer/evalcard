@@ -1,11 +1,37 @@
 // Small text helpers shared by the terminal summary, the brief and the reports.
 
-import type { CaseResult } from './types.js';
+import type { CaseResult, RunResult } from './types.js';
 
 /** 0.895 -> "89.5%", 0.9 -> "90%". One decimal, and only when it is needed. */
 export function formatPercent(rate: number): string {
   const percent = Math.round(rate * 1000) / 10;
   return `${Number.isInteger(percent) ? percent.toFixed(0) : percent.toFixed(1)}%`;
+}
+
+/** 12345 -> "12,345". Fixed to en-US so reports read the same on every machine. */
+export function formatCount(n: number): string {
+  return n.toLocaleString('en-US');
+}
+
+/** Dollars with enough digits to show a small run: 0.0421 -> "$0.042", 1.5 -> "$1.50". */
+export function formatUsd(amount: number): string {
+  return `$${amount.toFixed(amount > 0 && amount < 1 ? 3 : 2)}`;
+}
+
+/** Token totals and the cost estimate, one line each. */
+export function usageLines(run: RunResult): string[] {
+  const { answers, judge } = run.usage;
+  const tokens = (u: { inputTokens: number; outputTokens: number }) =>
+    `${formatCount(u.inputTokens)} in, ${formatCount(u.outputTokens)} out`;
+  const cost =
+    run.estimatedCostUsd === null
+      ? 'Estimated cost: not available, no list price on file for one of the models'
+      : `Estimated cost: ${formatUsd(run.estimatedCostUsd)} at list prices`;
+  return [
+    `Tokens, assistant (${run.model}): ${tokens(answers)}`,
+    `Tokens, judge (${run.judgeModel}): ${tokens(judge)}`,
+    cost,
+  ];
 }
 
 export function truncate(text: string, max: number): string {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { renderBrief } from '../src/lib/brief.js';
-import { formatPercent } from '../src/lib/format.js';
+import { formatPercent, formatUsd } from '../src/lib/format.js';
 import { renderReport } from '../src/lib/report.js';
 import type { RegressionDelta } from '../src/lib/store.js';
 import { renderSummary } from '../src/lib/terminal.js';
@@ -30,6 +30,14 @@ describe('formatPercent', () => {
   });
 });
 
+describe('formatUsd', () => {
+  it('shows three decimals under a dollar and two from a dollar up', () => {
+    expect(formatUsd(0.0421)).toBe('$0.042');
+    expect(formatUsd(1.5)).toBe('$1.50');
+    expect(formatUsd(0)).toBe('$0.00');
+  });
+});
+
 describe('renderSummary', () => {
   const text = renderSummary(mixedRun, noBaseline);
 
@@ -45,6 +53,14 @@ describe('renderSummary', () => {
   it('prints the counts and the verdict', () => {
     expect(text).toContain('1 of 4 passed (25%)  ·  2 failed  ·  1 not graded');
     expect(text).toContain('VERDICT: NO VERDICT');
+  });
+
+  it('prints token totals for each model and the cost estimate', () => {
+    expect(text).toContain('Tokens, assistant (claude-sonnet-5-6): 1,200 in, 340 out');
+    expect(text).toContain('Tokens, judge (claude-opus-5-6): 5,600 in, 780 out');
+    expect(text).toContain('Estimated cost: $0.044 at list prices');
+    const unpriced = renderSummary(makeRun([passing('a')], { estimatedCostUsd: null }), noBaseline);
+    expect(unpriced).toContain('Estimated cost: not available');
   });
 
   it('emits no escape codes unless color is asked for', () => {
