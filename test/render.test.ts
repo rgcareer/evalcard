@@ -68,6 +68,15 @@ describe('renderSummary', () => {
     expect(renderReport(replayed, noBaseline)).toContain('<p>Replayed from a recording made');
   });
 
+  it('says what system prompt the assistant ran with', () => {
+    expect(text).toContain('System prompt: none');
+    const prompted = makeRun([passing('a')], { systemPrompt: 'Be <b>brief</b>.' });
+    expect(renderSummary(prompted, noBaseline)).toContain('System prompt: 16 characters');
+    expect(renderBrief(prompted, noBaseline)).toContain('- System prompt: 16 characters');
+    expect(renderReport(prompted, noBaseline)).toContain('Be &lt;b&gt;brief&lt;/b&gt;.');
+    expect(renderReport(mixedRun, noBaseline)).toContain('ran without a system prompt');
+  });
+
   it('emits no escape codes unless color is asked for', () => {
     expect(text).not.toContain('\x1b[');
     expect(renderSummary(mixedRun, noBaseline, { color: true })).toContain('\x1b[32m');

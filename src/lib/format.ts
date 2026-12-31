@@ -8,6 +8,13 @@ export function formatPercent(rate: number): string {
   return `${Number.isInteger(percent) ? percent.toFixed(0) : percent.toFixed(1)}%`;
 }
 
+/** One line saying what system prompt the assistant ran with. */
+export function systemPromptLine(run: RunResult): string {
+  return run.systemPrompt === null
+    ? 'System prompt: none'
+    : `System prompt: ${formatCount(run.systemPrompt.length)} characters`;
+}
+
 /** 12345 -> "12,345". Fixed to en-US so reports read the same on every machine. */
 export function formatCount(n: number): string {
   return n.toLocaleString('en-US');

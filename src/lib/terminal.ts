@@ -1,7 +1,13 @@
 // Plain-text summary for the terminal. Color is used only on a TTY and never
 // when NO_COLOR is set, so piped output stays clean.
 
-import { comparisonLines, explainProblems, formatPercent, usageLines } from './format.js';
+import {
+  comparisonLines,
+  explainProblems,
+  formatPercent,
+  systemPromptLine,
+  usageLines,
+} from './format.js';
 import type { CaseStatus, Comparison, RunResult } from './types.js';
 import { decideVerdict } from './verdict.js';
 
@@ -50,6 +56,7 @@ export function renderSummary(
   lines.push('');
   lines.push(paint.bold(`  evalcard  ${run.source}`));
   lines.push(paint.dim(`  model ${run.model}  ·  judge ${run.judgeModel}  ·  ${run.timestamp}`));
+  lines.push(paint.dim(`  ${systemPromptLine(run)}`));
   lines.push('');
 
   for (const result of run.results) {

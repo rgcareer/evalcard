@@ -260,3 +260,29 @@ describe('formatForPath', () => {
     expect(() => formatForPath('cases.xlsx')).toThrow(ConfigError);
   });
 });
+
+describe('YAML values are read as the text in the file', () => {
+  // The default YAML schema reads 5.0 as the number 5, so the check would
+  // look for "5" and pass on a reply that says "15.99".
+  it('keeps numbers, leading zeros and words like null exactly as written', () => {
+    const [testCase] = parseCases(
+      [
+        '- input: What does it cost?',
+        '  must_include: 5.0',
+        '  must_not_include: [02134, null, 49.90]',
+        '  must_match: 1.0',
+      ].join('\n'),
+      'yaml',
+    );
+    expect(testCase?.must_include).toEqual(['5.0']);
+    expect(testCase?.must_not_include).toEqual(['02134', 'null', '49.90']);
+    expect(testCase?.must_match).toEqual(['1.0']);
+  });
+
+  it('rejects two keys that name the same column', () => {
+    const yaml = '- input: Hi\n  Must Include: refund policy\n  must_include: hello\n';
+    expect(() => parseCases(yaml, 'yaml')).toThrow(
+      'case 1: "must_include" appears more than once.',
+    );
+  });
+});

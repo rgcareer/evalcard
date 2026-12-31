@@ -36,7 +36,7 @@ const RecordedCallSchema = z.strictObject({
 const RecordingSchema = z.strictObject({
   evalcardRecording: z.literal(RECORDING_VERSION),
   /** ISO timestamp of the recorded run. */
-  recordedAt: z.string(),
+  recordedAt: z.string().min(1),
   /** Model id of the assistant under test. */
   model: z.string(),
   judgeModel: z.string(),

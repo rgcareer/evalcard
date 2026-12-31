@@ -16,6 +16,7 @@
 
 export { parseCases, formatForPath, type CasesFormat } from './lib/parse.js';
 export { runEval, DEFAULT_CONCURRENCY, DEFAULT_MAX_TOKENS, type RunOptions } from './lib/runner.js';
+export { validateCases } from './lib/validate.js';
 export { runChecks, caseStatus, countResults, passRate } from './lib/grade.js';
 export {
   judgeCase,

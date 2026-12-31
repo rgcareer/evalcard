@@ -69,6 +69,7 @@ export function makeRun(results: CaseResult[], overrides: Partial<RunResult> = {
     model: 'claude-sonnet-5-6',
     judgeModel: 'claude-opus-5-6',
     source: 'cases.csv',
+    systemPrompt: null,
     results,
     counts,
     passRate: passRate(counts),

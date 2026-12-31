@@ -1,7 +1,7 @@
 // report.html: every case, its answer and every grade, in one self-contained
 // file. Inline CSS, no scripts, no external assets.
 
-import { comparisonLines, formatPercent, usageLines } from './format.js';
+import { comparisonLines, formatPercent, systemPromptLine, usageLines } from './format.js';
 import type { CaseResult, CaseStatus, Comparison, RunResult } from './types.js';
 import { decideVerdict } from './verdict.js';
 
@@ -202,6 +202,15 @@ export function renderReport(run: RunResult, comparison: Comparison | null): str
     ${stat(String(counts.failed), 'Failed')}
     ${stat(String(counts.errored), 'Not graded')}
   </div>
+
+  <section>
+    <h3>System prompt</h3>
+    ${
+      run.systemPrompt === null
+        ? '<p class="muted">The assistant ran without a system prompt.</p>'
+        : `<details class="case"><summary>${esc(systemPromptLine(run))}</summary><div class="case-body"><pre class="answer">${esc(run.systemPrompt)}</pre></div></details>`
+    }
+  </section>
 
   <section>
     <h3>Usage</h3>

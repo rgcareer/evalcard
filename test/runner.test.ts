@@ -114,6 +114,31 @@ describe('runEval', () => {
     });
   });
 
+  it('treats a reply of only whitespace as empty', async () => {
+    const client = new FakeClient(() => ' \n\t ');
+    const run = await runEval(client, [makeCase({ must_not_include: ['guarantee'] })], options);
+    expect(run.results[0]?.error?.message).toBe('The model returned an empty reply.');
+  });
+
+  // A library caller can build cases without parseCases. They get the same checks.
+  it('refuses cases that would always pass, before any model call', async () => {
+    const client = new FakeClient(() => 'Anything.');
+    const call = runEval(client, [makeCase({ id: 'no-checks' })], options);
+    await expect(call).rejects.toBeInstanceOf(ConfigError);
+    await expect(call).rejects.toThrow('row 2 (id "no-checks"): no checks.');
+    expect(client.requests).toHaveLength(0);
+  });
+
+  it('records the system prompt the assistant ran with', async () => {
+    const cases = [makeCase({ must_include: ['x'] })];
+    const withPrompt = await runEval(new FakeClient(() => 'x'), cases, {
+      ...options,
+      systemPrompt: 'You are a support bot.',
+    });
+    expect(withPrompt.systemPrompt).toBe('You are a support bot.');
+    expect((await runEval(new FakeClient(() => 'x'), cases, options)).systemPrompt).toBeNull();
+  });
+
   it('records a failed call on its case and keeps going', async () => {
     const client = new FakeClient((request) => {
       if (request.user === 'A?') throw new ModelCallError('Could not reach the API: reset');

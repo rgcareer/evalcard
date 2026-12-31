@@ -103,6 +103,8 @@ export interface RunResult {
   judgeModel: string;
   /** The cases file, as given on the command line. */
   source: string;
+  /** The system prompt the assistant under test ran with, or null if it had none. */
+  systemPrompt: string | null;
   results: CaseResult[];
   counts: RunCounts;
   /** passed / total, not rounded. 0 for an empty run. */

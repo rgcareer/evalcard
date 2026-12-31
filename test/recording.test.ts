@@ -224,6 +224,11 @@ describe('parseRecording', () => {
     expect(() => parseRecording(noCalls, 'rec.json')).toThrow(/at calls/);
   });
 
+  it('rejects a recording with no recording time', () => {
+    const untimed = JSON.stringify({ ...JSON.parse(valid), recordedAt: '' });
+    expect(() => parseRecording(untimed, 'rec.json')).toThrow(/at recordedAt/);
+  });
+
   it('rejects a recording from a different format version', () => {
     const future = JSON.stringify({ ...JSON.parse(valid), evalcardRecording: 2 });
     expect(() => parseRecording(future, 'rec.json')).toThrow(/at evalcardRecording/);

@@ -41,6 +41,7 @@ interface RunFlags {
   concurrency: number;
   quiet?: boolean;
   system?: string;
+  systemFile?: string;
   record?: string;
   replay?: string;
   baseline?: string;
@@ -56,8 +57,9 @@ const RECORDED_FLAGS = [
 ] as const;
 
 function readTextFile(path: string, what: string): string {
+  let bytes: Buffer;
   try {
-    return readFileSync(path, 'utf8');
+    bytes = readFileSync(path);
   } catch (err) {
     if (err instanceof Error && 'code' in err && err.code === 'ENOENT') {
       throw new ConfigError(`There is no ${what} at ${path}.`);
@@ -65,12 +67,30 @@ function readTextFile(path: string, what: string): string {
     const reason = err instanceof Error ? err.message : String(err);
     throw new ConfigError(`Could not read the ${what} at ${path}: ${reason}`);
   }
+  try {
+    // Decoding leniently would swap each bad byte for a placeholder, and a
+    // phrase such as "£100" would then stop matching replies that contain it.
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw new ConfigError(
+      `The ${what} at ${path} is not UTF-8 text. ` +
+        'If it came from a spreadsheet, save it again as "CSV UTF-8".',
+    );
+  }
 }
 
-/** --system is a file path if such a file exists, otherwise the prompt text itself. */
-function loadSystemPrompt(casesPath: string, explicit?: string): string | undefined {
-  if (explicit !== undefined) {
-    return existsSync(explicit) ? readTextFile(explicit, 'system prompt').trim() : explicit;
+/**
+ * The system prompt comes from --system (the text itself), --system-file, or a
+ * system.txt beside the cases file, in that order. The two flags are separate
+ * so that a mistyped path is an error and is never sent as the prompt.
+ */
+function loadSystemPrompt(casesPath: string, flags: RunFlags): string | undefined {
+  if (flags.system !== undefined && flags.systemFile !== undefined) {
+    throw new ConfigError('Use --system or --system-file, not both.');
+  }
+  if (flags.system !== undefined) return flags.system;
+  if (flags.systemFile !== undefined) {
+    return readTextFile(flags.systemFile, 'system prompt').trim();
   }
   const beside = join(dirname(casesPath), 'system.txt');
   return existsSync(beside) ? readTextFile(beside, 'system prompt').trim() : undefined;
@@ -108,7 +128,7 @@ async function run(casesFile: string, givenFlags: RunFlags, command: Command): P
 
   const casesPath = resolve(casesFile);
   const cases = parseCases(readTextFile(casesPath, 'cases file'), formatForPath(casesPath));
-  const systemPrompt = loadSystemPrompt(casesPath, givenFlags.system);
+  const systemPrompt = loadSystemPrompt(casesPath, givenFlags);
 
   // Read before the run, so a bad baseline stops things before any model call,
   // and so --baseline may point at the results.json this run is about to replace.
@@ -146,7 +166,7 @@ async function run(casesFile: string, givenFlags: RunFlags, command: Command): P
     maxTokens: flags.maxTokens,
     concurrency: flags.concurrency,
     ...(systemPrompt ? { systemPrompt } : {}),
-    ...(replayedFrom ? { replayedFrom } : {}),
+    ...(replayedFrom !== undefined ? { replayedFrom } : {}),
     source: casesFile,
     // Progress goes to stderr so stdout carries only the result.
     ...(flags.quiet
@@ -252,7 +272,11 @@ program
     DEFAULT_CONCURRENCY,
   )
   .option('-q, --quiet', 'do not print a progress line per case')
-  .option('-s, --system <promptOrPath>', 'system prompt of the assistant under test (text or file)')
+  .option('-s, --system <text>', 'system prompt of the assistant under test')
+  .option(
+    '--system-file <file>',
+    'read the system prompt from a file (default: system.txt beside the cases file, if any)',
+  )
   .option('--record <file>', 'save every model response of this run to a file')
   .option('--replay <file>', 'answer from a file written by --record instead of calling the API')
   .option('--baseline <file>', 'results.json of an earlier run, to report what changed since')
@@ -267,6 +291,13 @@ program
     'evalcard-out',
   )
   .action((casesFile: string, flags: RunFlags, command: Command) => run(casesFile, flags, command));
+
+// If whatever reads stdout stops early (`evalcard ... | head`), the write
+// fails with EPIPE. Left unhandled, Node would exit with 1, which here means
+// the assistant failed. The verdict's exit code stands instead.
+process.stdout.on('error', (err: NodeJS.ErrnoException) => {
+  if (err.code !== 'EPIPE') throw err;
+});
 
 program.parseAsync(process.argv).catch((err: unknown) => {
   if (err instanceof CommanderError) {

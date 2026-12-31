@@ -1,6 +1,13 @@
 // evals-brief.md: a one-page summary for the person deciding whether to ship.
 
-import { comparisonLines, explainProblems, formatPercent, truncate, usageLines } from './format.js';
+import {
+  comparisonLines,
+  explainProblems,
+  formatPercent,
+  systemPromptLine,
+  truncate,
+  usageLines,
+} from './format.js';
 import type { Comparison, RunResult } from './types.js';
 import { decideVerdict } from './verdict.js';
 
@@ -21,6 +28,7 @@ export function renderBrief(run: RunResult, comparison: Comparison | null): stri
   lines.push(`- Not graded: ${counts.errored}`);
   lines.push(`- Assistant model: ${run.model}`);
   lines.push(`- Rubric judged by: ${run.judgeModel}`);
+  lines.push(`- ${systemPromptLine(run)}`);
   lines.push(`- Cases file: \`${run.source}\``);
   lines.push(`- Run started: ${run.timestamp}`);
   for (const line of usageLines(run)) lines.push(`- ${line}`);

@@ -185,6 +185,17 @@ describe('evalcard run', () => {
     expect(new Set(judged.map((r) => r.model))).toEqual(new Set(['claude-sonnet-5-6']));
   });
 
+  it('takes the system prompt from --system as text or from --system-file', async () => {
+    const asText = await evalcard(['run', 'cases.csv', '-q', '--system', 'Answer in one line.']);
+    expect(api.requests.find((r) => !r.output_config)?.system).toBe('Answer in one line.');
+    expect(asText.stdout).toContain('System prompt: 19 characters');
+
+    api.requests.length = 0;
+    writeFileSync(join(dir, 'prompt.md'), 'You are the Acme bot.\n');
+    await evalcard(['run', 'cases.csv', '-q', '--system-file', 'prompt.md']);
+    expect(api.requests.find((r) => !r.output_config)?.system).toBe('You are the Acme bot.');
+  });
+
   it('notes on stderr when the judge is the model under test', async () => {
     const { stderr } = await evalcard([
       'run',
@@ -229,6 +240,33 @@ describe('bad input exits 2 before any model call', () => {
   it('rejects a cases file that does not exist', async () => {
     const { code, stderr } = await evalcard(['run', 'missing.csv']);
     expect(stderr).toMatch(/^evalcard: There is no cases file at .*missing\.csv\.$/m);
+    expect(code).toBe(2);
+  });
+
+  // A mistyped path used to be sent to the model as if it were the prompt.
+  it('rejects a system prompt file that does not exist', async () => {
+    const { code, stderr } = await evalcard(['run', 'cases.csv', '--system-file', 'systm.txt']);
+    expect(stderr).toContain('evalcard: There is no system prompt at systm.txt.');
+    expect(code).toBe(2);
+
+    const both = await evalcard([
+      'run',
+      'cases.csv',
+      '--system',
+      'x',
+      '--system-file',
+      'systm.txt',
+    ]);
+    expect(both.stderr).toContain('Use --system or --system-file, not both.');
+    expect(both.code).toBe(2);
+  });
+
+  // Windows-1252 is what a plain "CSV" export from Excel can produce.
+  it('rejects a cases file that is not UTF-8', async () => {
+    const header = Buffer.from('id,input,must_not_include\nprice,How much?,');
+    writeFileSync(casesPath, Buffer.concat([header, Buffer.from([0xa3]), Buffer.from('100\n')]));
+    const { code, stderr } = await evalcard(['run', 'cases.csv']);
+    expect(stderr).toMatch(/evalcard: The cases file at .*cases\.csv is not UTF-8 text\./);
     expect(code).toBe(2);
   });
 

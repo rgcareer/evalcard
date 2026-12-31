@@ -7,6 +7,7 @@ import { caseStatus, countResults, passRate, runChecks } from './grade.js';
 import { judgeCase } from './judge.js';
 import { mapInOrder } from './pool.js';
 import { estimateRunCostUsd } from './pricing.js';
+import { validateCases } from './validate.js';
 import type {
   CaseError,
   CaseResult,
@@ -52,6 +53,11 @@ export async function runEval(
     throw new ConfigError('concurrency must be a whole number above 0.');
   }
 
+  // Cases from parseCases have passed these checks already. Cases built in
+  // code have not, and a case with nothing to check would count as a pass.
+  const problems = validateCases(cases);
+  if (problems.length > 0) throw new ConfigError(problems);
+
   const timestamp = new Date().toISOString();
   const usage: RunUsage = {
     answers: { inputTokens: 0, outputTokens: 0 },
@@ -72,6 +78,7 @@ export async function runEval(
     model: options.model,
     judgeModel: options.judgeModel,
     source: options.source,
+    systemPrompt: options.systemPrompt ?? null,
     results,
     counts,
     passRate: passRate(counts),
@@ -131,7 +138,7 @@ async function runCase(
       return answerError(`The model stopped early (stop reason "${reply.stopReason}").`);
     }
     // An empty reply would pass any must_not_include check by saying nothing.
-    if (reply.text === '') {
+    if (reply.text.trim() === '') {
       return answerError('The model returned an empty reply.');
     }
     answer = reply.text;

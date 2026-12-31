@@ -9,6 +9,7 @@ import { parse as parseYamlDocument, YAMLParseError } from 'yaml';
 
 import { ConfigError } from './errors.js';
 import type { EvalCase, RubricCriterion } from './types.js';
+import { validateCases } from './validate.js';
 
 export type CasesFormat = 'csv' | 'yaml';
 
@@ -48,20 +49,8 @@ export function parseCases(text: string, format: CasesFormat): EvalCase[] {
   const problems: string[] = [];
   const raw = format === 'csv' ? readCsv(text, problems) : readYaml(text, problems);
 
-  const cases: EvalCase[] = [];
-  const firstSeen = new Map<string, string>();
-  raw.forEach((rawCase, index) => {
-    const parsed = toCase(rawCase, index, problems);
-    const previous = firstSeen.get(parsed.id);
-    if (previous) {
-      problems.push(
-        `${parsed.location}: id "${parsed.id}" is already used by ${previous}. Ids must be unique.`,
-      );
-    } else {
-      firstSeen.set(parsed.id, parsed.location);
-    }
-    cases.push(parsed);
-  });
+  const cases = raw.map((rawCase, index) => toCase(rawCase, index, problems));
+  problems.push(...validateCases(cases));
 
   if (problems.length === 0 && cases.length === 0) {
     problems.push('No test cases found in the file.');
@@ -157,7 +146,10 @@ function describeCsvError(err: CsvError): string {
 function readYaml(text: string, problems: string[]): RawCase[] {
   let doc: unknown;
   try {
-    doc = parseYamlDocument(text);
+    // The failsafe schema reads every scalar as text. The default would turn
+    // 5.0 into the number 5 and 02134 into 2134, and the check would then look
+    // for a different phrase than the one in the file.
+    doc = parseYamlDocument(text, { schema: 'failsafe' });
   } catch (err) {
     if (err instanceof YAMLParseError) {
       // The first line of the message already carries the line and column.
@@ -183,7 +175,12 @@ function readYaml(text: string, problems: string[]): RawCase[] {
     const fields: RawCase['fields'] = {};
     for (const [key, value] of Object.entries(item)) {
       const column = resolveColumn(key, problems, location);
-      if (column) fields[column] = value;
+      if (!column) continue;
+      if (column in fields) {
+        problems.push(`${location}: "${column}" appears more than once.`);
+        continue;
+      }
+      fields[column] = value;
     }
     cases.push({ location, fields });
   });
@@ -251,52 +248,19 @@ function editDistance(a: string, b: string): number {
 function toCase(raw: RawCase, index: number, problems: string[]): EvalCase {
   const { location, fields } = raw;
   const text = (column: Column) => scalarText(fields[column], column, location, problems);
+  const list = (column: Column, splitOnPipe: boolean) =>
+    listField(fields[column], column, location, problems, splitOnPipe);
 
-  const id = text('id') || `case-${index + 1}`;
-  const where = `${location} (id "${id}")`;
-
-  const input = text('input');
-  if (!input) problems.push(`${where}: input is empty. Every case needs an input.`);
-
-  const must_match = listField(fields.must_match, 'must_match', location, problems, false);
-  for (const pattern of must_match) {
-    try {
-      new RegExp(pattern, 'i');
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
-      problems.push(`${where}: must_match is not a valid regular expression. ${reason}`);
-    }
-  }
-
-  const testCase: EvalCase = {
-    id,
+  return {
+    id: text('id') || `case-${index + 1}`,
     location,
-    input,
+    input: text('input'),
     expected_behavior: text('expected_behavior'),
-    must_include: listField(fields.must_include, 'must_include', location, problems, true),
-    must_not_include: listField(
-      fields.must_not_include,
-      'must_not_include',
-      location,
-      problems,
-      true,
-    ),
-    must_match,
-    rubric: toRubric(listField(fields.rubric, 'rubric', location, problems, true)),
+    must_include: list('must_include', true),
+    must_not_include: list('must_not_include', true),
+    must_match: list('must_match', false),
+    rubric: toRubric(list('rubric', true)),
   };
-
-  const checkCount =
-    testCase.must_include.length +
-    testCase.must_not_include.length +
-    testCase.must_match.length +
-    testCase.rubric.length;
-  if (checkCount === 0) {
-    problems.push(
-      `${where}: no checks. A case with nothing to check would always pass. ` +
-        'Fill in must_include, must_not_include, must_match or rubric.',
-    );
-  }
-  return testCase;
 }
 
 function isScalar(value: unknown): value is string | number | boolean {
