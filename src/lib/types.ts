@@ -85,8 +85,8 @@ export interface RunResult {
   timestamp: string;
   /** Model id of the assistant under test. */
   model: string;
-  /** True when answers came from --mock fixtures instead of the live API. */
-  mock: boolean;
+  /** Model id that graded the rubric criteria. */
+  judgeModel: string;
   /** The cases file, as given on the command line. */
   source: string;
   results: CaseResult[];

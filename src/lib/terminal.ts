@@ -49,10 +49,8 @@ export function renderSummary(
   const lines: string[] = [];
 
   lines.push('');
-  lines.push(
-    paint.bold(`  evalcard  ${run.source}`) + (run.mock ? paint.dim('  [mock fixtures]') : ''),
-  );
-  lines.push(paint.dim(`  model ${run.model}  ·  ${run.timestamp}`));
+  lines.push(paint.bold(`  evalcard  ${run.source}`));
+  lines.push(paint.dim(`  model ${run.model}  ·  judge ${run.judgeModel}  ·  ${run.timestamp}`));
   lines.push('');
 
   for (const result of run.results) {

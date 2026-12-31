@@ -20,9 +20,8 @@ export function renderBrief(run: RunResult, regression: RegressionDelta): string
   lines.push(`- Passed: ${counts.passed} of ${counts.total} (${formatPercent(run.passRate)})`);
   lines.push(`- Failed: ${counts.failed}`);
   lines.push(`- Not graded: ${counts.errored}`);
-  lines.push(
-    `- Assistant model: ${run.model}${run.mock ? ' (mock fixtures, not the live model)' : ''}`,
-  );
+  lines.push(`- Assistant model: ${run.model}`);
+  lines.push(`- Rubric judged by: ${run.judgeModel}`);
   lines.push(`- Cases file: \`${run.source}\``);
   lines.push(`- Run started: ${run.timestamp}`, '');
 
@@ -67,8 +66,11 @@ export function renderBrief(run: RunResult, regression: RegressionDelta): string
   lines.push('## How to read this', '');
   lines.push(
     'The text checks (must_include, must_not_include, must_match) are exact. ' +
-      'Rubric criteria are graded by a language model, which can be wrong in either ' +
-      'direction, so read the rationale before acting on a rubric result. ' +
+      `Rubric criteria were graded by ${run.judgeModel}, a language model, which can be wrong ` +
+      'in either direction, so read the rationale before acting on a rubric result. ' +
+      (run.model === run.judgeModel
+        ? 'The judge is the same model as the assistant under test; a different judge model gives a more independent grade. '
+        : '') +
       'report.html has every answer and every grade.',
     '',
   );

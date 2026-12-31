@@ -1,70 +1,129 @@
-// Thin wrapper over the Anthropic SDK, with a deterministic --mock mode so the
-// whole harness (and its tests) run with ZERO setup and NO API key.
+// The one place evalcard talks to a model. Everything above this file depends
+// on the ModelClient interface, so tests can supply their own and a recorded
+// run can be replayed without the network.
 
 import Anthropic from '@anthropic-ai/sdk';
 
-export interface ModelClient {
-  /** Send a single prompt, return the text output. */
-  complete(system: string | undefined, userText: string): Promise<string>;
-  /** True if this client is a mock (used for report labeling). */
-  readonly isMock: boolean;
+import { ConfigError } from './errors.js';
+
+export interface CompletionRequest {
+  model: string;
+  system?: string;
+  user: string;
+  /** Ceiling on output tokens. Thinking counts toward it. */
+  maxTokens: number;
+  /** When set, the reply must be JSON that follows this schema (structured outputs). */
+  jsonSchema?: Record<string, unknown>;
 }
 
-/** Live client backed by the real Anthropic API. Key comes from env only. */
-export class LiveClient implements ModelClient {
-  readonly isMock = false;
-  private client: Anthropic;
-  private model: string;
-  private maxTokens: number;
+export interface TokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+}
 
-  constructor(model: string, maxTokens = 1024) {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) {
-      throw new Error(
-        'ANTHROPIC_API_KEY is not set. Set it in your environment, or run with --mock to use fixtures.',
-      );
-    }
-    this.client = new Anthropic({ apiKey });
-    this.model = model;
-    this.maxTokens = maxTokens;
+export interface CompletionResponse {
+  /** The reply text. With jsonSchema set, this is the JSON document as a string. */
+  text: string;
+  /** Why the model stopped, e.g. "end_turn" or "max_tokens". Callers must check it. */
+  stopReason: string | null;
+  usage: TokenUsage;
+}
+
+export interface ModelClient {
+  complete(request: CompletionRequest): Promise<CompletionResponse>;
+}
+
+/** A model call that failed for a reason specific to that call. Recorded on the case. */
+export class ModelCallError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ModelCallError';
+  }
+}
+
+/** ModelClient backed by the Anthropic Messages API. */
+export class AnthropicClient implements ModelClient {
+  private readonly sdk: Anthropic;
+
+  /**
+   * With no argument the SDK finds credentials itself: ANTHROPIC_API_KEY,
+   * ANTHROPIC_AUTH_TOKEN, or a profile created by `ant auth login`.
+   */
+  constructor(sdk: Anthropic = new Anthropic()) {
+    this.sdk = sdk;
   }
 
-  async complete(system: string | undefined, userText: string): Promise<string> {
-    const msg = await this.client.messages.create({
-      model: this.model,
-      max_tokens: this.maxTokens,
-      system: system,
-      messages: [{ role: 'user', content: userText }],
-    });
-    return msg.content
-      .filter((b): b is Anthropic.TextBlock => b.type === 'text')
-      .map((b) => b.text)
-      .join('')
-      .trim();
+  async complete(request: CompletionRequest): Promise<CompletionResponse> {
+    let message: Anthropic.Message;
+    try {
+      // Streamed, then assembled by the SDK, so a large --max-tokens cannot run
+      // into the HTTP timeout that applies to a single long response.
+      //
+      // `thinking` and `effort` are left at each model's default so that any
+      // model id works here, including ones that reject those parameters.
+      message = await this.sdk.messages
+        .stream({
+          model: request.model,
+          max_tokens: request.maxTokens,
+          ...(request.system ? { system: request.system } : {}),
+          messages: [{ role: 'user', content: request.user }],
+          ...(request.jsonSchema
+            ? { output_config: { format: { type: 'json_schema', schema: request.jsonSchema } } }
+            : {}),
+        })
+        .finalMessage();
+    } catch (err) {
+      throw translateError(err, request.model);
+    }
+
+    const textBlocks = message.content.filter((block) => block.type === 'text');
+    // A structured reply is the last text block. A plain answer is all of them.
+    const text = request.jsonSchema
+      ? (textBlocks.at(-1)?.text ?? '')
+      : textBlocks.map((block) => block.text).join('');
+
+    return {
+      text: text.trim(),
+      stopReason: message.stop_reason,
+      usage: {
+        inputTokens: message.usage.input_tokens,
+        outputTokens: message.usage.output_tokens,
+      },
+    };
   }
 }
 
 /**
- * Mock client. Returns canned responses keyed by an exact-input map when one is
- * supplied (used for the bundled sample so the demo is fully reproducible), and
- * otherwise a deterministic synthetic response derived from the input. This lets
- * unit tests and the sample run be byte-stable across machines.
+ * Sort SDK errors into two kinds. A ConfigError means no call can succeed until
+ * the setup is fixed (no credentials, rejected credentials, unknown model), so
+ * the run should stop. A ModelCallError belongs to one call and is recorded on
+ * its case. The SDK has already retried rate limits and server errors by the
+ * time an error reaches here.
  */
-export class MockClient implements ModelClient {
-  readonly isMock = true;
-  private fixtures: Record<string, string>;
-
-  constructor(fixtures: Record<string, string> = {}) {
-    this.fixtures = fixtures;
-  }
-
-  complete(_system: string | undefined, userText: string): Promise<string> {
-    const fixture = Object.hasOwn(this.fixtures, userText) ? this.fixtures[userText] : undefined;
-    if (fixture !== undefined) return Promise.resolve(fixture);
-    // Deterministic fallback: echo-style so deterministic checks have something
-    // meaningful to grade in tests without hand-writing every fixture.
-    return Promise.resolve(
-      `MOCK RESPONSE. You said: "${userText}". This is a fixture response used because evalcard is running in --mock mode.`,
+function translateError(err: unknown, model: string): Error {
+  if (err instanceof Anthropic.CredentialsError) {
+    return new ConfigError(
+      'No Anthropic credentials found. Set ANTHROPIC_API_KEY, or sign in with the ant CLI (ant auth login).',
     );
   }
+  if (err instanceof Anthropic.AuthenticationError) {
+    return new ConfigError(`The API rejected the credentials (401). ${detail(err)}`);
+  }
+  if (err instanceof Anthropic.NotFoundError) {
+    return new ConfigError(`The API does not know the model "${model}" (404). ${detail(err)}`);
+  }
+  if (err instanceof Anthropic.APIConnectionError) {
+    return new ModelCallError(`Could not reach the API: ${err.message}`);
+  }
+  if (err instanceof Anthropic.APIError) {
+    const status = typeof err.status === 'number' ? ` ${err.status}` : '';
+    const type = err.type ? ` (${err.type})` : '';
+    return new ModelCallError(`API error${status}${type}: ${detail(err)}`);
+  }
+  if (err instanceof Error) return new ModelCallError(err.message);
+  return new ModelCallError(String(err));
+}
+
+function detail(err: { apiMessage: string | null; message: string }): string {
+  return err.apiMessage ?? err.message;
 }

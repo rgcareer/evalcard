@@ -34,7 +34,7 @@ function tally(passed: number, total: number, noun: string): string {
   return total === 0 ? '' : `<span class="tally">${passed}/${total} ${noun}</span>`;
 }
 
-function renderCase(result: CaseResult): string {
+function renderCase(result: CaseResult, judgeModel: string): string {
   const { case: testCase, checks, criteria, error } = result;
 
   const checkItems = checks
@@ -82,7 +82,7 @@ function renderCase(result: CaseResult): string {
             <ul>${checkItems || '<li class="muted">None for this case.</li>'}</ul>
           </div>
           <div>
-            <h4>Rubric, graded by an LLM</h4>
+            <h4>Rubric, graded by ${esc(judgeModel)}</h4>
             <ul>${criterionItems || rubricPlaceholder}</ul>
           </div>
         </div>
@@ -106,6 +106,12 @@ function renderRegression(regression: RegressionDelta): string {
       ? `<p><span class="ok">Fixed since last run:</span> ${list(regression.newlyPassing)}</p>`
       : '',
   ].join('\n');
+}
+
+function sameModelNote(run: RunResult): string {
+  return run.model === run.judgeModel
+    ? ' The judge is the same model as the assistant under test; a different judge model gives a more independent grade.'
+    : '';
 }
 
 export function renderReport(run: RunResult, regression: RegressionDelta): string {
@@ -190,7 +196,7 @@ export function renderReport(run: RunResult, regression: RegressionDelta): strin
   <header>
     <h1>evalcard report</h1>
     <div class="sub">
-      Cases: <code>${esc(run.source)}</code> · Assistant model: ${esc(run.model)}${run.mock ? ' (mock fixtures)' : ''} · ${esc(run.timestamp)}
+      Cases: <code>${esc(run.source)}</code> · Assistant model: ${esc(run.model)} · Rubric judged by: ${esc(run.judgeModel)} · ${esc(run.timestamp)}
     </div>
   </header>
 
@@ -213,13 +219,13 @@ export function renderReport(run: RunResult, regression: RegressionDelta): strin
 
   <section>
     <h3>Cases</h3>
-    ${run.results.map(renderCase).join('\n')}
+    ${run.results.map((result) => renderCase(result, run.judgeModel)).join('\n')}
   </section>
 
   <div class="note">
-    <strong>How to read this.</strong> The text checks are exact. Rubric criteria are graded by a
-    language model, which can be wrong in either direction, so read the rationale before acting
-    on a rubric result.
+    <strong>How to read this.</strong> The text checks are exact. Rubric criteria were graded by
+    ${esc(run.judgeModel)}, a language model, which can be wrong in either direction, so read the
+    rationale before acting on a rubric result.${sameModelNote(run)}
   </div>
 </div>
 </body>

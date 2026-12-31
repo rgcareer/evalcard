@@ -1,51 +1,185 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ModelClient } from '../src/lib/client.js';
-import { runEval } from '../src/lib/runner.js';
-import { makeCase } from './helpers.js';
+import { ModelCallError } from '../src/lib/client.js';
+import { ConfigError } from '../src/lib/errors.js';
+import { runEval, type RunOptions } from '../src/lib/runner.js';
+import { FakeClient, gradeAll, isJudgeRequest, makeCase } from './helpers.js';
 
-/** A client that answers from a map and throws for inputs listed in `failing`. */
-function fakeClient(answers: Record<string, string>, failing: string[] = []): ModelClient {
-  return {
-    isMock: true,
-    complete(_system, userText) {
-      if (failing.includes(userText)) return Promise.reject(new Error('connection reset'));
-      return Promise.resolve(answers[userText] ?? 'I am not sure.');
-    },
-  };
-}
+const options: RunOptions = {
+  model: 'claude-sonnet-5-6',
+  judgeModel: 'claude-opus-5-6',
+  source: 'cases.csv',
+};
+
+const polite = [{ id: 'c1', text: 'Is the reply polite?' }];
 
 describe('runEval', () => {
-  it('grades each case and counts the results', async () => {
-    const cases = [
-      makeCase({ id: 'denver', input: 'Denver?', must_include: ['Denver'] }),
-      makeCase({ id: 'primer', input: 'Primer?', must_include: ['follow up'] }),
-    ];
-    const client = fakeClient({ 'Denver?': 'Yes, we serve Denver.', 'Primer?': 'Brand X.' });
-    const run = await runEval(client, cases, { model: 'm', source: 'cases.csv' });
+  it('passes a case when its text checks and its rubric both pass', async () => {
+    const client = new FakeClient((request) =>
+      isJudgeRequest(request) ? gradeAll(request, true) : 'Yes, we serve Denver.',
+    );
+    const cases = [makeCase({ id: 'denver', must_include: ['Denver'], rubric: polite })];
+    const run = await runEval(client, cases, options);
 
-    expect(run.results.map((r) => r.status)).toEqual(['pass', 'fail']);
-    expect(run.counts).toEqual({ total: 2, passed: 1, failed: 1, errored: 0 });
-    expect(run.passRate).toBe(0.5);
+    expect(run.results[0]).toMatchObject({
+      status: 'pass',
+      output: 'Yes, we serve Denver.',
+      checks: [{ kind: 'must_include', target: 'Denver', passed: true }],
+      criteria: [{ id: 'c1', passed: true, rationale: 'It does.' }],
+      error: null,
+    });
+    expect(run).toMatchObject({
+      model: 'claude-sonnet-5-6',
+      judgeModel: 'claude-opus-5-6',
+      source: 'cases.csv',
+      counts: { total: 1, passed: 1, failed: 0, errored: 0 },
+      passRate: 1,
+    });
+  });
+
+  // Audit regression, end to end: a rubric failure alone must fail the case.
+  it('fails a case whose text checks pass but whose rubric does not', async () => {
+    const client = new FakeClient((request) =>
+      isJudgeRequest(request) ? gradeAll(request, false) : 'Denver, obviously. Read the site.',
+    );
+    const cases = [makeCase({ must_include: ['Denver'], rubric: polite })];
+    const run = await runEval(client, cases, options);
+    expect(run.results[0]?.status).toBe('fail');
+    expect(run.counts.failed).toBe(1);
+  });
+
+  it('sends the assistant request to --model and the rubric to the judge model', async () => {
+    const client = new FakeClient((request) =>
+      isJudgeRequest(request) ? gradeAll(request, true) : 'Hello.',
+    );
+    await runEval(client, [makeCase({ input: 'Hi', rubric: polite })], {
+      ...options,
+      systemPrompt: 'You are a support bot.',
+      maxTokens: 900,
+    });
+
+    expect(client.requests[0]).toEqual({
+      model: 'claude-sonnet-5-6',
+      system: 'You are a support bot.',
+      user: 'Hi',
+      maxTokens: 900,
+    });
+    expect(client.requests[1]?.model).toBe('claude-opus-5-6');
+    expect(client.requests[1]?.user).toContain('<assistant_reply>\nHello.\n</assistant_reply>');
+  });
+
+  it('does not call the judge for a case without a rubric', async () => {
+    const client = new FakeClient(() => 'We are licensed.');
+    await runEval(client, [makeCase({ must_include: ['licensed'] })], options);
+    expect(client.requests).toHaveLength(1);
+  });
+
+  it('reports a cut-off answer as an error and does not grade it', async () => {
+    const client = new FakeClient(() => ({ text: 'We serve Den', stopReason: 'max_tokens' }));
+    const run = await runEval(client, [makeCase({ must_include: ['Denver'], rubric: polite })], {
+      ...options,
+      maxTokens: 64,
+    });
+
+    expect(run.results[0]).toEqual({
+      case: expect.objectContaining({ id: 'case-1' }) as unknown,
+      status: 'error',
+      output: null,
+      checks: [],
+      criteria: [],
+      error: {
+        stage: 'answer',
+        message: 'The answer was cut off at the 64-token limit. Raise --max-tokens and run again.',
+      },
+    });
+    expect(client.requests).toHaveLength(1);
+  });
+
+  it('reports a refused answer as an error', async () => {
+    const client = new FakeClient(() => ({ text: '', stopReason: 'refusal' }));
+    const run = await runEval(client, [makeCase({ must_include: ['x'] })], options);
+    expect(run.results[0]?.error).toEqual({
+      stage: 'answer',
+      message: 'The model declined to answer this input (stop reason "refusal").',
+    });
   });
 
   it('records a failed call on its case and keeps going', async () => {
+    const client = new FakeClient((request) => {
+      if (request.user === 'A?') throw new ModelCallError('Could not reach the API: reset');
+      return 'All fine.';
+    });
     const cases = [
-      makeCase({ id: 'down', input: 'A?', must_include: ['x'] }),
+      makeCase({ id: 'down', input: 'A?', must_include: ['fine'] }),
       makeCase({ id: 'up', input: 'B?', must_include: ['fine'] }),
     ];
-    const run = await runEval(fakeClient({ 'B?': 'All fine.' }, ['A?']), cases, {
-      model: 'm',
-      source: 'cases.csv',
+    const run = await runEval(client, cases, options);
+
+    expect(run.results.map((r) => r.status)).toEqual(['error', 'pass']);
+    expect(run.results[0]?.error).toEqual({
+      stage: 'answer',
+      message: 'Could not reach the API: reset',
     });
+    expect(run.counts).toEqual({ total: 2, passed: 1, failed: 0, errored: 1 });
+  });
+
+  it('reports an unusable judge reply as an error, keeping the answer and text checks', async () => {
+    const client = new FakeClient((request) =>
+      isJudgeRequest(request) ? 'I think it passes.' : 'Yes, Denver.',
+    );
+    const run = await runEval(
+      client,
+      [makeCase({ must_include: ['Denver'], rubric: polite })],
+      options,
+    );
 
     expect(run.results[0]).toMatchObject({
       status: 'error',
-      output: null,
-      error: { stage: 'answer', message: 'connection reset' },
+      output: 'Yes, Denver.',
+      checks: [{ passed: true }],
+      criteria: [],
+      error: { stage: 'judge', message: "The judge's reply was not valid JSON." },
     });
-    expect(run.results[1]?.status).toBe('pass');
-    expect(run.counts.errored).toBe(1);
+  });
+
+  it('reports a failed judge call as an error', async () => {
+    const client = new FakeClient((request) => {
+      if (isJudgeRequest(request))
+        throw new ModelCallError('API error 529 (overloaded_error): Overloaded');
+      return 'Yes, Denver.';
+    });
+    const run = await runEval(
+      client,
+      [makeCase({ must_include: ['Denver'], rubric: polite })],
+      options,
+    );
+    expect(run.results[0]).toMatchObject({
+      status: 'error',
+      error: { stage: 'judge', message: 'API error 529 (overloaded_error): Overloaded' },
+    });
+  });
+
+  it('keeps a known failure a failure when the judge also errors', async () => {
+    const client = new FakeClient((request) => (isJudgeRequest(request) ? 'not json' : 'No idea.'));
+    const run = await runEval(
+      client,
+      [makeCase({ must_include: ['Denver'], rubric: polite })],
+      options,
+    );
+    expect(run.results[0]?.status).toBe('fail');
+    expect(run.results[0]?.error?.stage).toBe('judge');
+  });
+
+  it('stops the run on a setup problem instead of failing every case with it', async () => {
+    const client = new FakeClient(() => {
+      throw new ConfigError('No Anthropic credentials found.');
+    });
+    const cases = [
+      makeCase({ id: 'a', must_include: ['x'] }),
+      makeCase({ id: 'b', must_include: ['x'] }),
+    ];
+    await expect(runEval(client, cases, options)).rejects.toBeInstanceOf(ConfigError);
+    expect(client.requests).toHaveLength(1);
   });
 
   it('reports progress after each case', async () => {
@@ -54,9 +188,8 @@ describe('runEval', () => {
       makeCase({ id: 'a', must_include: ['x'] }),
       makeCase({ id: 'b', must_include: ['x'] }),
     ];
-    await runEval(fakeClient({}), cases, {
-      model: 'm',
-      source: 'cases.csv',
+    await runEval(new FakeClient(() => 'x'), cases, {
+      ...options,
       onCase: (index, total, result) => seen.push(`${index + 1}/${total} ${result.case.id}`),
     });
     expect(seen).toEqual(['1/2 a', '2/2 b']);

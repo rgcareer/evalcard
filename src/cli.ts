@@ -1,143 +1,133 @@
 #!/usr/bin/env node
-// evalcard CLI — define plain-language test cases, run them against Claude,
-// get a report card + an exec-safe Evals Brief.
+// evalcard command line. Exit codes: 0 ship, 1 the assistant did not meet the
+// bar, 2 no verdict was possible (bad input, or cases that could not be graded).
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { Command } from 'commander';
+import { Command, InvalidArgumentError } from 'commander';
 
-import { LiveClient, MockClient, type ModelClient } from './lib/client.js';
+import { renderBrief } from './lib/brief.js';
+import { AnthropicClient } from './lib/client.js';
 import { ConfigError } from './lib/errors.js';
 import { formatForPath, parseCases } from './lib/parse.js';
-import { renderBrief } from './lib/brief.js';
 import { renderReport } from './lib/report.js';
-import { runEval } from './lib/runner.js';
+import { DEFAULT_MAX_TOKENS, runEval } from './lib/runner.js';
 import { appendRun, computeRegression } from './lib/store.js';
 import { renderSummary } from './lib/terminal.js';
 import { decideVerdict, exitCodeFor } from './lib/verdict.js';
 
-const DEFAULT_MODEL = 'claude-sonnet-5';
+const DEFAULT_MODEL = 'claude-sonnet-5-6';
+const DEFAULT_JUDGE_MODEL = 'claude-opus-5-6';
 
 interface RunFlags {
   model: string;
-  mock?: boolean;
+  judgeModel: string;
+  maxTokens: number;
   system?: string;
   out: string;
   runs: string;
-  fixtures?: string;
 }
 
-/** Load the fixtures map for mock mode. Looks at --fixtures, else <cases-dir>/fixtures.json. */
-function loadFixtures(casesPath: string, explicit?: string): Record<string, string> {
-  const candidate = explicit ?? join(dirname(casesPath), 'fixtures.json');
-  if (existsSync(candidate)) {
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(candidate, 'utf8'));
-      if (parsed && typeof parsed === 'object') return parsed as Record<string, string>;
-    } catch {
-      console.warn(
-        `Warning: could not parse fixtures at ${candidate}; using synthetic mock responses.`,
-      );
-    }
+function readTextFile(path: string, what: string): string {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new ConfigError(`Could not read the ${what} at ${path}: ${reason}`);
   }
-  return {};
 }
 
-/** Load the optional system prompt for the assistant under test. */
+/** --system is a file path if such a file exists, otherwise the prompt text itself. */
 function loadSystemPrompt(casesPath: string, explicit?: string): string | undefined {
-  if (explicit) {
-    // --system may be a literal string or a path to a file.
-    if (existsSync(explicit)) return readFileSync(explicit, 'utf8').trim();
-    return explicit;
+  if (explicit !== undefined) {
+    return existsSync(explicit) ? readTextFile(explicit, 'system prompt').trim() : explicit;
   }
-  const candidate = join(dirname(casesPath), 'system.txt');
-  if (existsSync(candidate)) return readFileSync(candidate, 'utf8').trim();
-  return undefined;
+  const beside = join(dirname(casesPath), 'system.txt');
+  return existsSync(beside) ? readTextFile(beside, 'system prompt').trim() : undefined;
 }
 
-async function doRun(casesFile: string, flags: RunFlags): Promise<void> {
+async function run(casesFile: string, flags: RunFlags): Promise<void> {
   const casesPath = resolve(casesFile);
-  if (!existsSync(casesPath)) {
-    console.error(`Error: cases file not found: ${casesPath}`);
-    process.exitCode = 2;
-    return;
-  }
-
-  const format = formatForPath(casesPath);
-  const text = readFileSync(casesPath, 'utf8');
-  const cases = parseCases(text, format);
-
+  const cases = parseCases(readTextFile(casesPath, 'cases file'), formatForPath(casesPath));
   const systemPrompt = loadSystemPrompt(casesPath, flags.system);
 
-  let client: ModelClient;
-  if (flags.mock) {
-    client = new MockClient(loadFixtures(casesPath, flags.fixtures));
-  } else {
-    client = new LiveClient(flags.model);
+  if (flags.model === flags.judgeModel) {
+    console.error(
+      `Note: the judge is the same model as the assistant under test (${flags.model}). ` +
+        'A different --judge-model gives a more independent grade.',
+    );
   }
 
-  const relSource = casesFile;
-  const run = await runEval(client, cases, {
+  const result = await runEval(new AnthropicClient(), cases, {
     model: flags.model,
-    systemPrompt,
-    source: relSource,
+    judgeModel: flags.judgeModel,
+    maxTokens: flags.maxTokens,
+    ...(systemPrompt ? { systemPrompt } : {}),
+    source: casesFile,
   });
 
-  // Regression delta vs the previous run for the same source, then persist.
   const runsPath = resolve(flags.runs);
-  const regression = computeRegression(runsPath, run);
+  const regression = computeRegression(runsPath, result);
 
-  // Outputs
   const outDir = resolve(flags.out);
   mkdirSync(outDir, { recursive: true });
   const reportPath = join(outDir, 'report.html');
   const briefPath = join(outDir, 'evals-brief.md');
-  writeFileSync(reportPath, renderReport(run, regression), 'utf8');
-  writeFileSync(briefPath, renderBrief(run, regression), 'utf8');
+  writeFileSync(reportPath, renderReport(result, regression), 'utf8');
+  writeFileSync(briefPath, renderBrief(result, regression), 'utf8');
 
   const color = process.stdout.isTTY && !process.env.NO_COLOR;
-  console.log(renderSummary(run, regression, { color }));
-  console.log(`  Report card:  ${reportPath}`);
-  console.log(`  Evals brief:  ${briefPath}`);
+  console.log(renderSummary(result, regression, { color }));
+  console.log(`  Report:  ${reportPath}`);
+  console.log(`  Brief:   ${briefPath}`);
   console.log('');
 
-  // Persist AFTER computing the regression so we compare against the prior run.
-  appendRun(runsPath, run);
+  // Stored after the comparison, so this run is not compared with itself.
+  appendRun(runsPath, result);
 
-  // 0 ship, 1 the assistant did not meet the bar, 2 no verdict was possible.
-  process.exitCode = exitCodeFor(decideVerdict(run.counts).verdict);
+  process.exitCode = exitCodeFor(decideVerdict(result.counts).verdict);
+}
+
+function parsePositiveInt(value: string): number {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n <= 0) {
+    throw new InvalidArgumentError('Expected a whole number above 0.');
+  }
+  return n;
 }
 
 const program = new Command();
 program
   .name('evalcard')
-  .description('No-code LLM eval harness: plain-language test cases → report card + Evals Brief.')
+  .description('Spreadsheet-driven evals: plain-language test cases in, a report card out.')
   .version('0.1.0');
 
 program
   .command('run')
-  .description('Run an eval file (.csv / .yaml) against the model and generate reports.')
+  .description('Run a cases file (.csv or .yaml) against a model and write the reports.')
   .argument('<casesFile>', 'path to a .csv or .yaml file of test cases')
-  .option('-m, --model <model>', 'model id for the assistant under test', DEFAULT_MODEL)
-  .option('--mock', 'use fixture responses instead of the live API (no key needed)', false)
+  .option('-m, --model <model>', 'model id of the assistant under test', DEFAULT_MODEL)
   .option(
-    '-s, --system <promptOrPath>',
-    'system prompt for the assistant under test (string or file path)',
+    '--judge-model <model>',
+    'model id that grades rubric criteria; use a different model than --model',
+    DEFAULT_JUDGE_MODEL,
   )
-  .option('-o, --out <dir>', 'output directory for report.html and evals-brief.md', 'evalcard-out')
+  .option(
+    '--max-tokens <n>',
+    'output token limit for each answer from the assistant under test',
+    parsePositiveInt,
+    DEFAULT_MAX_TOKENS,
+  )
+  .option('-s, --system <promptOrPath>', 'system prompt of the assistant under test (text or file)')
+  .option('-o, --out <dir>', 'directory for report.html and evals-brief.md', 'evalcard-out')
   .option('--runs <path>', 'path to the runs.json history store', 'runs.json')
-  .option('--fixtures <path>', 'path to a fixtures.json map (mock mode only)')
-  .action((casesFile: string, opts: RunFlags) => doRun(casesFile, opts));
+  .action((casesFile: string, flags: RunFlags) => run(casesFile, flags));
 
 program.parseAsync(process.argv).catch((err: unknown) => {
   if (err instanceof ConfigError) {
-    console.error(
-      `evalcard: ${err.problems.length === 1 ? 'problem' : `${err.problems.length} problems`} with the cases file`,
-    );
-    for (const problem of err.problems) console.error(`  - ${problem}`);
-    process.exitCode = 2;
-    return;
+    for (const problem of err.problems) console.error(`evalcard: ${problem}`);
+  } else {
+    console.error(`evalcard: ${err instanceof Error ? err.message : String(err)}`);
   }
-  console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
   process.exitCode = 2;
 });

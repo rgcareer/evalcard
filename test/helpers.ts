@@ -1,5 +1,6 @@
 // Builders shared by the tests.
 
+import type { CompletionRequest, CompletionResponse, ModelClient } from '../src/lib/client.js';
 import { caseStatus, countResults, passRate } from '../src/lib/grade.js';
 import type { CaseResult, EvalCase, RunResult } from '../src/lib/types.js';
 
@@ -66,7 +67,7 @@ export function makeRun(results: CaseResult[], overrides: Partial<RunResult> = {
   return {
     timestamp: '2026-12-30T12:00:00.000Z',
     model: 'claude-sonnet-5-6',
-    mock: false,
+    judgeModel: 'claude-opus-5-6',
     source: 'cases.csv',
     results,
     counts,
@@ -77,4 +78,44 @@ export function makeRun(results: CaseResult[], overrides: Partial<RunResult> = {
 
 export function repeat<T>(count: number, make: (index: number) => T): T[] {
   return Array.from({ length: count }, (_, i) => make(i));
+}
+
+/**
+ * A ModelClient for tests. It answers from a script instead of a network, and
+ * keeps every request it was given so a test can check what was asked.
+ * `reply` may return a full response, just the text, or throw.
+ */
+export class FakeClient implements ModelClient {
+  readonly requests: CompletionRequest[] = [];
+
+  constructor(
+    private readonly reply: (
+      request: CompletionRequest,
+    ) => string | Partial<CompletionResponse> | Promise<string | Partial<CompletionResponse>>,
+  ) {}
+
+  async complete(request: CompletionRequest): Promise<CompletionResponse> {
+    this.requests.push(request);
+    const reply = await this.reply(request);
+    const partial = typeof reply === 'string' ? { text: reply } : reply;
+    return {
+      text: '',
+      stopReason: 'end_turn',
+      usage: { inputTokens: 100, outputTokens: 20 },
+      ...partial,
+    };
+  }
+}
+
+/** True for a request made by the judge (it carries the grading schema). */
+export const isJudgeRequest = (request: CompletionRequest): boolean =>
+  request.jsonSchema !== undefined;
+
+/** A judge reply that passes or fails every criterion named in the prompt. */
+export function gradeAll(request: CompletionRequest, passed: boolean): string {
+  const block = /<criteria>\n([\s\S]*)\n<\/criteria>/.exec(request.user)?.[1] ?? '';
+  const ids = block.split('\n').map((line) => line.slice(0, line.indexOf(':')));
+  return JSON.stringify({
+    criteria: ids.map((id) => ({ id, rationale: passed ? 'It does.' : 'It does not.', passed })),
+  });
 }
