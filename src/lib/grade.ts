@@ -1,17 +1,9 @@
 // Deterministic grading + the Victoria §7 computed-confidence rule.
 
-import {
-  DeterministicCheck,
-  DeterministicResult,
-  EvalCase,
-  JudgeResult,
-} from './types.js';
+import type { DeterministicCheck, DeterministicResult, EvalCase, JudgeResult } from './types.js';
 
 /** Run include/exclude/regex checks against the model output. No LLM involved. */
-export function gradeDeterministic(
-  testCase: EvalCase,
-  output: string,
-): DeterministicResult {
+export function gradeDeterministic(testCase: EvalCase, output: string): DeterministicResult {
   const checks: DeterministicCheck[] = [];
   const haystack = output.toLowerCase();
 
@@ -32,7 +24,7 @@ export function gradeDeterministic(
   }
 
   for (const pattern of testCase.must_match) {
-    let passed = false;
+    let passed: boolean;
     try {
       passed = new RegExp(pattern, 'i').test(output);
     } catch {
@@ -71,10 +63,7 @@ export function gradeDeterministic(
  */
 export const SIMULATED_CONFIDENCE_CAP = 0.8;
 
-export function computeConfidence(
-  deterministic: DeterministicResult,
-  judge: JudgeResult,
-): number {
+export function computeConfidence(deterministic: DeterministicResult, judge: JudgeResult): number {
   const hasDet = deterministic.total > 0;
   const hasJudge = judge.criteria.length > 0;
 
@@ -100,12 +89,8 @@ export function computeConfidence(
 }
 
 /** A case passes only if every deterministic check AND every rubric criterion pass. */
-export function casePassed(
-  deterministic: DeterministicResult,
-  judge: JudgeResult,
-): boolean {
-  const judgeAllPass =
-    judge.criteria.length === 0 || judge.criteria.every((c) => c.passed);
+export function casePassed(deterministic: DeterministicResult, judge: JudgeResult): boolean {
+  const judgeAllPass = judge.criteria.length === 0 || judge.criteria.every((c) => c.passed);
   return deterministic.allPassed && judgeAllPass;
 }
 

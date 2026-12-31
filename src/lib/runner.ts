@@ -1,11 +1,11 @@
 // Orchestrates a full eval run: for each case, call the model under test, run
 // deterministic checks, run the judge, compute per-case confidence, and roll up.
 
-import { ModelClient } from './client.js';
+import type { ModelClient } from './client.js';
 import { casePassed, computeConfidence, gradeDeterministic, round2 } from './grade.js';
 import { judgeCase } from './judge.js';
 import { mockJudge } from './mockJudge.js';
-import { CaseResult, EvalCase, RunResult } from './types.js';
+import type { CaseResult, EvalCase, RunResult } from './types.js';
 
 export interface RunOptions {
   model: string;
@@ -23,8 +23,7 @@ export async function runEval(
 ): Promise<RunResult> {
   const results: CaseResult[] = [];
 
-  for (let i = 0; i < cases.length; i++) {
-    const testCase = cases[i];
+  for (const [i, testCase] of cases.entries()) {
     const output = await client.complete(opts.systemPrompt, testCase.input);
     const deterministic = gradeDeterministic(testCase, output);
     // Mock mode uses the deterministic mock judge; live mode uses the LLM judge.
@@ -49,9 +48,7 @@ export async function runEval(
   const passedCount = results.filter((r) => r.passed).length;
   const passRate = results.length > 0 ? passedCount / results.length : 0;
   const meanConfidence =
-    results.length > 0
-      ? results.reduce((s, r) => s + r.confidence, 0) / results.length
-      : 0;
+    results.length > 0 ? results.reduce((s, r) => s + r.confidence, 0) / results.length : 0;
 
   return {
     timestamp: new Date().toISOString(),

@@ -13,8 +13,8 @@ export ANTHROPIC_API_KEY=sk-ant-...        # your key, never committed
 npx evalcard run my-cases.csv
 
 # 2. Or from a clone, try the bundled example — no API key needed (uses fixtures):
-npm install
-npx tsx src/cli.ts run examples/support-bot/cases.csv --mock
+npm install && npm run build
+node dist/cli.js run examples/support-bot/cases.csv --mock
 ```
 
 You get three things: a **terminal summary**, an **HTML report card**
@@ -25,7 +25,7 @@ verdict (**ship / fix-first / don't-ship**) an exec can read in 30 seconds.
 
 ## Why this exists
 
-Most people who *deploy* an AI assistant can't *evaluate* one. Eval tooling
+Most people who _deploy_ an AI assistant can't _evaluate_ one. Eval tooling
 assumes you write Python and think in metrics. evalcard is for the operator — the
 person who owns the support bot but not the codebase. You describe what a good
 answer looks like in words; evalcard turns that into pass/fail checks, an
@@ -35,14 +35,14 @@ LLM-judged rubric, and a confidence score you can trust.
 
 A test case is one row of a CSV (or one item of a YAML file). Columns:
 
-| Column | Meaning |
-| --- | --- |
-| `input` | What the user says to the assistant (required). |
-| `expected_behavior` | Plain-English description of a good answer (shown in reports). |
-| `must_include` | Phrases the answer **must** contain. Separate multiple with `\|`. |
-| `must_not_include` | Phrases the answer **must not** contain. |
-| `must_match` | Regex patterns the answer must match (optional, for the technical). |
-| `rubric` | Plain-language yes/no checks graded by an LLM judge. Separate with `\|`. |
+| Column              | Meaning                                                                  |
+| ------------------- | ------------------------------------------------------------------------ |
+| `input`             | What the user says to the assistant (required).                          |
+| `expected_behavior` | Plain-English description of a good answer (shown in reports).           |
+| `must_include`      | Phrases the answer **must** contain. Separate multiple with `\|`.        |
+| `must_not_include`  | Phrases the answer **must not** contain.                                 |
+| `must_match`        | Regex patterns the answer must match (optional, for the technical).      |
+| `rubric`            | Plain-language yes/no checks graded by an LLM judge. Separate with `\|`. |
 
 Example row:
 
@@ -62,9 +62,9 @@ Each case is graded two ways, then blended into a **confidence score**:
 1. **Deterministic checks** — `must_include` / `must_not_include` / `must_match`.
    Objective, fast, no AI involved.
 2. **LLM judge** — grades your plain-language `rubric`, returning per-criterion
-   pass/fail **with a rationale** so you can see *why*.
+   pass/fail **with a rationale** so you can see _why_.
 
-**The honesty feature:** the judge runs the *same model family* as the assistant
+**The honesty feature:** the judge runs the _same model family_ as the assistant
 it's grading, so it is **not an independent reviewer**. Every judge result is
 labeled **`[SIMULATED]`**, and per-case confidence is **capped at 0.80** because a
 same-model judge can't earn full trust — a checker that isn't independent never
@@ -92,11 +92,11 @@ the previous run of the same file — which cases newly pass, which newly fail.
 ```bash
 npm install
 npm test                    # unit tests, all in mock mode (no key needed)
-npx tsx src/cli.ts run examples/support-bot/cases.csv --mock
 npm run build               # compile to dist/ and use the `evalcard` bin
+node dist/cli.js run examples/support-bot/cases.csv --mock
 ```
 
-Requires Node 20+. The API key is read from `process.env.ANTHROPIC_API_KEY` only —
+Requires Node 22.12+. The API key is read from `process.env.ANTHROPIC_API_KEY` only —
 copy `.env.example` to `.env` for local use. **Never commit your real key.**
 
 ## What this is NOT

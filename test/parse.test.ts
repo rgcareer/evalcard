@@ -26,13 +26,13 @@ describe('parseCsv', () => {
 
   it('handles quoted fields with commas and newlines', () => {
     const rows = parseCsv('id,input\n1,"hello, world"\n2,"line1\nline2"');
-    expect(rows[0].input).toBe('hello, world');
-    expect(rows[1].input).toBe('line1\nline2');
+    expect(rows[0]?.input).toBe('hello, world');
+    expect(rows[1]?.input).toBe('line1\nline2');
   });
 
   it('handles escaped quotes', () => {
     const rows = parseCsv('id,input\n1,"she said ""hi"""');
-    expect(rows[0].input).toBe('she said "hi"');
+    expect(rows[0]?.input).toBe('she said "hi"');
   });
 });
 
@@ -52,16 +52,16 @@ describe('parseYaml', () => {
 `;
     const rows = parseYaml(yaml);
     expect(rows).toHaveLength(2);
-    expect(rows[0].id).toBe('greeting');
-    expect(rows[0].input).toBe('Hi there');
-    expect(rows[0].must_include).toBe('hello | hi');
-    expect(rows[0].rubric).toBe('Is it friendly? | Does it offer help?');
-    expect(rows[1].must_not_include).toBe('rude');
+    expect(rows[0]?.id).toBe('greeting');
+    expect(rows[0]?.input).toBe('Hi there');
+    expect(rows[0]?.must_include).toBe('hello | hi');
+    expect(rows[0]?.rubric).toBe('Is it friendly? | Does it offer help?');
+    expect(rows[1]?.must_not_include).toBe('rude');
   });
 
   it('strips comments outside quotes', () => {
     const rows = parseYaml('- id: x # a comment\n  input: hi');
-    expect(rows[0].id).toBe('x');
+    expect(rows[0]?.id).toBe('x');
   });
 });
 
@@ -70,15 +70,15 @@ describe('parseCasesFromString', () => {
     const csv = 'id,input,must_include,rubric\ng,hello,hi,Is it nice?';
     const cases = parseCasesFromString(csv, 'csv');
     expect(cases).toHaveLength(1);
-    expect(cases[0].id).toBe('g');
-    expect(cases[0].must_include).toEqual(['hi']);
-    expect(cases[0].rubric).toEqual([{ id: 'c1', text: 'Is it nice?' }]);
+    expect(cases[0]?.id).toBe('g');
+    expect(cases[0]?.must_include).toEqual(['hi']);
+    expect(cases[0]?.rubric).toEqual([{ id: 'c1', text: 'Is it nice?' }]);
   });
 
   it('auto-assigns an id when missing', () => {
     const csv = 'input\nhello';
     const cases = parseCasesFromString(csv, 'csv');
-    expect(cases[0].id).toBe('case-1');
+    expect(cases[0]?.id).toBe('case-1');
   });
 
   it('throws when a case has no input', () => {

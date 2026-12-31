@@ -1,8 +1,8 @@
 // Generate the HTML report card. Self-contained: inline CSS, no external assets,
 // no JS required to read it. Opens in any browser with zero setup.
 
-import { RegressionDelta } from './store.js';
-import { CaseResult, RunResult } from './types.js';
+import type { RegressionDelta } from './store.js';
+import type { CaseResult, RunResult } from './types.js';
 import { decideVerdict } from './verdict.js';
 
 function esc(s: string): string {
@@ -14,9 +14,7 @@ function esc(s: string): string {
 }
 
 function pill(passed: boolean): string {
-  return passed
-    ? `<span class="pill pass">PASS</span>`
-    : `<span class="pill fail">FAIL</span>`;
+  return passed ? `<span class="pill pass">PASS</span>` : `<span class="pill fail">FAIL</span>`;
 }
 
 function confBar(conf: number): string {
@@ -72,7 +70,7 @@ export function renderReport(run: RunResult, regression: RegressionDelta): strin
   const verdictClass =
     v.verdict === 'ship' ? 'v-ship' : v.verdict === 'fix-first' ? 'v-fix' : 'v-no';
 
-  let regressionHtml = '';
+  let regressionHtml: string;
   if (!regression.previous) {
     regressionHtml = `<p class="muted">First recorded run — no baseline yet.</p>`;
   } else {

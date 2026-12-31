@@ -58,12 +58,13 @@ export class MockClient implements ModelClient {
     this.fixtures = fixtures;
   }
 
-  async complete(_system: string | undefined, userText: string): Promise<string> {
-    if (Object.prototype.hasOwnProperty.call(this.fixtures, userText)) {
-      return this.fixtures[userText];
-    }
+  complete(_system: string | undefined, userText: string): Promise<string> {
+    const fixture = Object.hasOwn(this.fixtures, userText) ? this.fixtures[userText] : undefined;
+    if (fixture !== undefined) return Promise.resolve(fixture);
     // Deterministic fallback: echo-style so deterministic checks have something
     // meaningful to grade in tests without hand-writing every fixture.
-    return `MOCK RESPONSE. You said: "${userText}". This is a fixture response used because evalcard is running in --mock mode.`;
+    return Promise.resolve(
+      `MOCK RESPONSE. You said: "${userText}". This is a fixture response used because evalcard is running in --mock mode.`,
+    );
   }
 }

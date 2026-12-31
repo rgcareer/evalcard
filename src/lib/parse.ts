@@ -4,7 +4,7 @@
 // without us pulling in a heavy parser. The supported YAML subset is documented
 // in the README and is enough for a flat list of cases.
 
-import { EvalCase, RubricCriterion } from './types.js';
+import type { EvalCase, RubricCriterion } from './types.js';
 
 /** Split a list field written as "a | b | c" or a YAML/CSV cell into trimmed parts. */
 export function splitList(raw: string | undefined): string[] {
@@ -23,9 +23,7 @@ function toRubric(raw: string | undefined): RubricCriterion[] {
 function rowToCase(row: Record<string, string>, index: number): EvalCase {
   const input = (row.input ?? '').trim();
   if (!input) {
-    throw new Error(
-      `Case #${index + 1} is missing an "input" column. Every case needs an input.`,
-    );
+    throw new Error(`Case #${index + 1} is missing an "input" column. Every case needs an input.`);
   }
   return {
     id: (row.id ?? '').trim() || `case-${index + 1}`,
@@ -88,7 +86,7 @@ export function parseCsv(text: string): Record<string, string>[] {
   const nonEmpty = rows.filter((r) => r.some((c) => c.trim().length > 0));
   if (nonEmpty.length === 0) return [];
 
-  const header = nonEmpty[0].map((h) => h.trim());
+  const header = (nonEmpty[0] ?? []).map((h) => h.trim());
   return nonEmpty.slice(1).map((cols) => {
     const obj: Record<string, string> = {};
     header.forEach((key, idx) => {
@@ -233,7 +231,7 @@ function assignKeyValue(
   unquote: (v: string) => string,
   startBlockList: (key: string, indent: number) => void,
 ): void {
-  if (val === '' ) {
+  if (val === '') {
     // Empty value → expect a block list on following lines.
     startBlockList(key, indent);
   } else if (val.startsWith('[') && val.endsWith(']')) {
@@ -246,10 +244,7 @@ function assignKeyValue(
 /* --------------------------- entry point --------------------------- */
 
 /** Parse an eval file by extension, returning validated cases. */
-export function parseCasesFromString(
-  text: string,
-  format: 'csv' | 'yaml',
-): EvalCase[] {
+export function parseCasesFromString(text: string, format: 'csv' | 'yaml'): EvalCase[] {
   const rows = format === 'csv' ? parseCsv(text) : parseYaml(text);
   if (rows.length === 0) {
     throw new Error('No test cases found in the file.');
@@ -262,7 +257,5 @@ export function formatForPath(path: string): 'csv' | 'yaml' {
   const lower = path.toLowerCase();
   if (lower.endsWith('.csv')) return 'csv';
   if (lower.endsWith('.yaml') || lower.endsWith('.yml')) return 'yaml';
-  throw new Error(
-    `Unsupported file type for "${path}". Use a .csv, .yaml, or .yml file.`,
-  );
+  throw new Error(`Unsupported file type for "${path}". Use a .csv, .yaml, or .yml file.`);
 }

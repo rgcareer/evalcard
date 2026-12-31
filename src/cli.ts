@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { Command } from 'commander';
 
-import { LiveClient, MockClient, ModelClient } from './lib/client.js';
+import { LiveClient, MockClient, type ModelClient } from './lib/client.js';
 import { formatForPath, parseCasesFromString } from './lib/parse.js';
 import { renderBrief } from './lib/brief.js';
 import { renderReport } from './lib/report.js';
@@ -30,10 +30,12 @@ function loadFixtures(casesPath: string, explicit?: string): Record<string, stri
   const candidate = explicit ?? join(dirname(casesPath), 'fixtures.json');
   if (existsSync(candidate)) {
     try {
-      const parsed = JSON.parse(readFileSync(candidate, 'utf8'));
+      const parsed: unknown = JSON.parse(readFileSync(candidate, 'utf8'));
       if (parsed && typeof parsed === 'object') return parsed as Record<string, string>;
     } catch {
-      console.warn(`Warning: could not parse fixtures at ${candidate}; using synthetic mock responses.`);
+      console.warn(
+        `Warning: could not parse fixtures at ${candidate}; using synthetic mock responses.`,
+      );
     }
   }
   return {};
@@ -115,7 +117,10 @@ program
   .argument('<casesFile>', 'path to a .csv or .yaml file of test cases')
   .option('-m, --model <model>', 'model id for the assistant under test', DEFAULT_MODEL)
   .option('--mock', 'use fixture responses instead of the live API (no key needed)', false)
-  .option('-s, --system <promptOrPath>', 'system prompt for the assistant under test (string or file path)')
+  .option(
+    '-s, --system <promptOrPath>',
+    'system prompt for the assistant under test (string or file path)',
+  )
   .option('-o, --out <dir>', 'output directory for report.html and evals-brief.md', 'evalcard-out')
   .option('--runs <path>', 'path to the runs.json history store', 'runs.json')
   .option('--fixtures <path>', 'path to a fixtures.json map (mock mode only)')

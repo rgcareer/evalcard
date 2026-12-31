@@ -1,8 +1,8 @@
 // Generate evals-brief.md — the exec-safe "is this safe to ship?" summary.
 // Plain English, no jargon, decision-first.
 
-import { RegressionDelta } from './store.js';
-import { RunResult } from './types.js';
+import type { RegressionDelta } from './store.js';
+import type { RunResult } from './types.js';
 import { decideVerdict } from './verdict.js';
 
 export function renderBrief(run: RunResult, regression: RegressionDelta): string {
@@ -21,7 +21,9 @@ export function renderBrief(run: RunResult, regression: RegressionDelta): string
   lines.push('');
   lines.push(`- **Pass rate:** ${pct}% (${passedCount} of ${run.results.length} cases)`);
   lines.push(`- **Mean confidence:** ${run.meanConfidence.toFixed(2)} / 1.00`);
-  lines.push(`- **Model tested:** ${run.model}${run.mock ? ' _(MOCK MODE — fixture responses, not the live model)_' : ''}`);
+  lines.push(
+    `- **Model tested:** ${run.model}${run.mock ? ' _(MOCK MODE — fixture responses, not the live model)_' : ''}`,
+  );
   lines.push(`- **Cases from:** \`${run.source}\``);
   lines.push('');
 
@@ -29,13 +31,17 @@ export function renderBrief(run: RunResult, regression: RegressionDelta): string
   lines.push(`## Change since last run`);
   lines.push('');
   if (!regression.previous) {
-    lines.push(`This is the first recorded run for these cases — no baseline to compare against yet.`);
+    lines.push(
+      `This is the first recorded run for these cases — no baseline to compare against yet.`,
+    );
   } else {
     const pr = regression.passRateDelta ?? 0;
     const arrow = pr > 0 ? '▲ up' : pr < 0 ? '▼ DOWN' : '— no change';
     lines.push(`- Pass rate ${arrow} ${Math.abs(Math.round(pr * 100))}% vs the previous run.`);
     if (regression.newlyFailing.length > 0) {
-      lines.push(`- **Regressions (passed before, fail now):** ${regression.newlyFailing.join(', ')}`);
+      lines.push(
+        `- **Regressions (passed before, fail now):** ${regression.newlyFailing.join(', ')}`,
+      );
     }
     if (regression.newlyPassing.length > 0) {
       lines.push(`- Fixed since last run: ${regression.newlyPassing.join(', ')}`);
@@ -81,7 +87,9 @@ export function renderBrief(run: RunResult, regression: RegressionDelta): string
   // Honesty footer — the Victoria independence label.
   lines.push(`---`);
   lines.push('');
-  lines.push(`> **How to read this.** The rubric grades were produced by an LLM judge running the **same model family** as the assistant under test, so they are labeled **[SIMULATED]** — helpful signal, not an independent audit. Per-case confidence is therefore capped at 0.80. This brief is decision _support_; a human still owns the final ship/no-ship call.`);
+  lines.push(
+    `> **How to read this.** The rubric grades were produced by an LLM judge running the **same model family** as the assistant under test, so they are labeled **[SIMULATED]** — helpful signal, not an independent audit. Per-case confidence is therefore capped at 0.80. This brief is decision _support_; a human still owns the final ship/no-ship call.`,
+  );
   lines.push('');
 
   return lines.join('\n');

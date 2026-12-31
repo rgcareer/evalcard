@@ -5,7 +5,7 @@ import {
   casePassed,
   SIMULATED_CONFIDENCE_CAP,
 } from '../src/lib/grade.js';
-import { EvalCase, JudgeResult } from '../src/lib/types.js';
+import type { EvalCase, JudgeResult } from '../src/lib/types.js';
 
 function makeCase(overrides: Partial<EvalCase> = {}): EvalCase {
   return {
@@ -20,7 +20,11 @@ function makeCase(overrides: Partial<EvalCase> = {}): EvalCase {
   };
 }
 
-function judge(agreement: number, count = 2, independence: JudgeResult['independence'] = '[SIMULATED]'): JudgeResult {
+function judge(
+  agreement: number,
+  count = 2,
+  independence: JudgeResult['independence'] = '[SIMULATED]',
+): JudgeResult {
   const passed = Math.round(agreement * count);
   return {
     criteria: Array.from({ length: count }, (_, i) => ({

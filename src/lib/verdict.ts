@@ -1,6 +1,6 @@
 // Turn a run into a plain-English ship decision for the Evals Brief.
 
-import { CaseResult, RunResult } from './types.js';
+import type { CaseResult, RunResult } from './types.js';
 
 export type Verdict = 'ship' | 'fix-first' | 'dont-ship';
 
@@ -28,9 +28,7 @@ export interface VerdictReport {
  */
 export function decideVerdict(run: RunResult): VerdictReport {
   const failures = run.results.filter((r) => !r.passed);
-  const topFailures = [...failures]
-    .sort((a, b) => a.confidence - b.confidence)
-    .slice(0, 5);
+  const topFailures = [...failures].sort((a, b) => a.confidence - b.confidence).slice(0, 5);
   const deterministicFailures = run.results.filter((r) => !r.deterministic.allPassed);
 
   let verdict: Verdict;

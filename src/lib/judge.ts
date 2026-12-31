@@ -6,15 +6,13 @@
 // human can see WHY the judge decided as it did — the judge is an assistant to
 // human review, never a replacement for it.
 
-import { ModelClient } from './client.js';
-import { EvalCase, JudgeCriterionResult, JudgeResult } from './types.js';
+import type { ModelClient } from './client.js';
+import type { EvalCase, JudgeCriterionResult, JudgeResult } from './types.js';
 
 const JUDGE_SYSTEM = `You are a strict, fair evaluation judge. You are given a user input, an AI assistant's response, and a list of plain-language criteria. For EACH criterion, decide pass or fail based ONLY on the response text, and give a one-sentence rationale. Be conservative: if a criterion is not clearly met, mark it fail. Respond ONLY with a JSON object of the form {"criteria":[{"id":"c1","passed":true,"rationale":"..."}]}. Do not add prose outside the JSON.`;
 
 function buildJudgePrompt(testCase: EvalCase, output: string): string {
-  const criteriaList = testCase.rubric
-    .map((c) => `${c.id}: ${c.text}`)
-    .join('\n');
+  const criteriaList = testCase.rubric.map((c) => `${c.id}: ${c.text}`).join('\n');
   return [
     `USER INPUT:\n${testCase.input}`,
     ``,

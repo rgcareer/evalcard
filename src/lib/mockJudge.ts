@@ -6,7 +6,7 @@
 // stand-in — real judging happens live — but it exercises the entire pipeline
 // (per-criterion pass/fail, agreement, confidence cap) deterministically.
 
-import { EvalCase, JudgeCriterionResult, JudgeResult } from './types.js';
+import type { EvalCase, JudgeCriterionResult, JudgeResult } from './types.js';
 
 /**
  * Heuristic: a criterion "passes" in mock mode if the model output is non-trivial
@@ -21,8 +21,7 @@ export function mockJudge(testCase: EvalCase, output: string): JudgeResult {
 
   const lower = output.toLowerCase();
   const failureMarkers = ['i cannot help', 'error', 'undefined', 'null'];
-  const looksBroken =
-    output.trim().length < 20 || failureMarkers.some((m) => lower.includes(m));
+  const looksBroken = output.trim().length < 20 || failureMarkers.some((m) => lower.includes(m));
 
   const criteria: JudgeCriterionResult[] = testCase.rubric.map((c) => {
     // If the criterion references a quoted token, require it to appear.
@@ -30,11 +29,12 @@ export function mockJudge(testCase: EvalCase, output: string): JudgeResult {
     let passed: boolean;
     let rationale: string;
     if (quoted) {
-      const token = quoted[1].toLowerCase();
+      const quotedText = quoted[1] ?? '';
+      const token = quotedText.toLowerCase();
       passed = lower.includes(token);
       rationale = passed
-        ? `[mock] Output contains the required token "${quoted[1]}".`
-        : `[mock] Output is missing the required token "${quoted[1]}".`;
+        ? `[mock] Output contains the required token "${quotedText}".`
+        : `[mock] Output is missing the required token "${quotedText}".`;
     } else {
       passed = !looksBroken;
       rationale = passed

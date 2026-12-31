@@ -1,8 +1,8 @@
 // Terminal summary printer. Plain, greppable, no color dependencies (uses ANSI
 // directly and degrades gracefully when piped).
 
-import { RegressionDelta } from './store.js';
-import { RunResult } from './types.js';
+import type { RegressionDelta } from './store.js';
+import type { RunResult } from './types.js';
 import { decideVerdict } from './verdict.js';
 
 const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
@@ -38,7 +38,11 @@ export function printSummary(run: RunResult, regression: RegressionDelta): strin
   if (regression.previous && regression.passRateDelta !== null) {
     const pr = regression.passRateDelta;
     const label =
-      pr > 0 ? green(`+${Math.round(pr * 100)}%`) : pr < 0 ? red(`${Math.round(pr * 100)}%`) : dim('0%');
+      pr > 0
+        ? green(`+${Math.round(pr * 100)}%`)
+        : pr < 0
+          ? red(`${Math.round(pr * 100)}%`)
+          : dim('0%');
     push(`  ${bold('vs last run:')} ${label}`);
     if (regression.newlyFailing.length) {
       push(`  ${red('REGRESSIONS:')} ${regression.newlyFailing.join(', ')}`);
@@ -46,8 +50,7 @@ export function printSummary(run: RunResult, regression: RegressionDelta): strin
   }
 
   push();
-  const verdictColor =
-    v.verdict === 'ship' ? green : v.verdict === 'fix-first' ? yellow : red;
+  const verdictColor = v.verdict === 'ship' ? green : v.verdict === 'fix-first' ? yellow : red;
   push(`  ${bold('VERDICT:')} ${verdictColor(v.headline)}`);
   push();
 

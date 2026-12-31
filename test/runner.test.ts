@@ -4,7 +4,7 @@ import { runEval } from '../src/lib/runner.js';
 import { decideVerdict } from '../src/lib/verdict.js';
 import { renderBrief } from '../src/lib/brief.js';
 import { renderReport } from '../src/lib/report.js';
-import { EvalCase } from '../src/lib/types.js';
+import type { EvalCase } from '../src/lib/types.js';
 
 const cases: EvalCase[] = [
   {

@@ -2,7 +2,7 @@
 // previous run. This is the ONLY database in the project (scope-locked).
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { RunResult, StoredRun } from './types.js';
+import type { RunResult, StoredRun } from './types.js';
 
 export interface RegressionDelta {
   previous: StoredRun | null;
@@ -32,7 +32,7 @@ function toStored(run: RunResult): StoredRun {
 function readRuns(path: string): StoredRun[] {
   if (!existsSync(path)) return [];
   try {
-    const parsed = JSON.parse(readFileSync(path, 'utf8'));
+    const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'));
     return Array.isArray(parsed) ? (parsed as StoredRun[]) : [];
   } catch {
     return [];
@@ -46,8 +46,7 @@ function readRuns(path: string): StoredRun[] {
  */
 export function computeRegression(path: string, current: RunResult): RegressionDelta {
   const runs = readRuns(path);
-  const previous =
-    [...runs].reverse().find((r) => r.source === current.source) ?? null;
+  const previous = [...runs].reverse().find((r) => r.source === current.source) ?? null;
 
   if (!previous) {
     return {

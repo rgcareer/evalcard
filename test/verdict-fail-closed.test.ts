@@ -7,7 +7,7 @@
 // is hard evidence, so it must block "ship" no matter the pass rate — fail closed.
 import { describe, it, expect } from 'vitest';
 import { decideVerdict } from '../src/lib/verdict.js';
-import { CaseResult, RunResult } from '../src/lib/types.js';
+import type { CaseResult, RunResult } from '../src/lib/types.js';
 
 function passingCase(id: string): CaseResult {
   return {
@@ -21,7 +21,12 @@ function passingCase(id: string): CaseResult {
       rubric: [],
     },
     output: 'fine',
-    deterministic: { total: 1, passed: 1, allPassed: true, checks: [{ kind: 'must_include', target: 'fine', passed: true }] },
+    deterministic: {
+      total: 1,
+      passed: 1,
+      allPassed: true,
+      checks: [{ kind: 'must_include', target: 'fine', passed: true }],
+    },
     judge: { criteria: [], agreement: 1, independence: '[SIMULATED]' },
     confidence: 0.8,
     passed: true,
@@ -76,7 +81,7 @@ describe('decideVerdict fails closed on deterministic failures', () => {
     expect(report.verdict).toBe('ship');
   });
 
-  it('a sub-0.6 pass rate is still DON\'T SHIP', () => {
+  it("a sub-0.6 pass rate is still DON'T SHIP", () => {
     const results = [
       ...Array.from({ length: 4 }, (_, i) => passingCase(`ok-${i}`)),
       ...Array.from({ length: 6 }, (_, i) => deterministicFailureCase(`bad-${i}`)),
