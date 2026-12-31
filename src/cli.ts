@@ -4,11 +4,12 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { Command, InvalidArgumentError } from 'commander';
+import { Command, CommanderError, InvalidArgumentError, Option } from 'commander';
 
 import { renderBrief } from './lib/brief.js';
 import { AnthropicClient, type ModelClient } from './lib/client.js';
 import { ConfigError } from './lib/errors.js';
+import { renderJUnit } from './lib/junit.js';
 import { formatForPath, parseCases } from './lib/parse.js';
 import {
   buildRecording,
@@ -43,6 +44,7 @@ interface RunFlags {
   record?: string;
   replay?: string;
   baseline?: string;
+  format: 'text' | 'json' | 'junit';
   out: string;
 }
 
@@ -57,6 +59,9 @@ function readTextFile(path: string, what: string): string {
   try {
     return readFileSync(path, 'utf8');
   } catch (err) {
+    if (err instanceof Error && 'code' in err && err.code === 'ENOENT') {
+      throw new ConfigError(`There is no ${what} at ${path}.`);
+    }
     const reason = err instanceof Error ? err.message : String(err);
     throw new ConfigError(`Could not read the ${what} at ${path}: ${reason}`);
   }
@@ -187,12 +192,18 @@ async function run(casesFile: string, givenFlags: RunFlags, command: Command): P
   writeFileSync(briefPath, renderBrief(result, comparison), 'utf8');
   writeFileSync(resultsPath, serializeResults(document), 'utf8');
 
-  const color = process.stdout.isTTY && !process.env.NO_COLOR;
-  console.log(renderSummary(result, comparison, { color }));
-  console.log(`  Report:   ${reportPath}`);
-  console.log(`  Brief:    ${briefPath}`);
-  console.log(`  Results:  ${resultsPath}`);
-  console.log('');
+  if (flags.format === 'json') {
+    process.stdout.write(serializeResults(document));
+  } else if (flags.format === 'junit') {
+    process.stdout.write(renderJUnit(result));
+  } else {
+    const color = process.stdout.isTTY && !process.env.NO_COLOR;
+    console.log(renderSummary(result, comparison, { color }));
+    console.log(`  Report:   ${reportPath}`);
+    console.log(`  Brief:    ${briefPath}`);
+    console.log(`  Results:  ${resultsPath}`);
+    console.log('');
+  }
 
   process.exitCode = exitCodeFor(decideVerdict(result.counts).verdict);
 }
@@ -205,11 +216,18 @@ function parsePositiveInt(value: string): number {
   return n;
 }
 
+const packageJson = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+) as { version: string };
+
 const program = new Command();
 program
   .name('evalcard')
   .description('Spreadsheet-driven evals: plain-language test cases in, a report card out.')
-  .version('0.1.0');
+  .version(packageJson.version)
+  // Commander exits with 1 on a usage error. Here 1 means "the assistant did
+  // not meet the bar", so usage errors are caught below and exit with 2.
+  .exitOverride();
 
 program
   .command('run')
@@ -238,6 +256,11 @@ program
   .option('--record <file>', 'save every model response of this run to a file')
   .option('--replay <file>', 'answer from a file written by --record instead of calling the API')
   .option('--baseline <file>', 'results.json of an earlier run, to report what changed since')
+  .addOption(
+    new Option('--format <format>', 'what to print on stdout')
+      .choices(['text', 'json', 'junit'])
+      .default('text'),
+  )
   .option(
     '-o, --out <dir>',
     'directory for report.html, evals-brief.md and results.json',
@@ -246,6 +269,11 @@ program
   .action((casesFile: string, flags: RunFlags, command: Command) => run(casesFile, flags, command));
 
 program.parseAsync(process.argv).catch((err: unknown) => {
+  if (err instanceof CommanderError) {
+    // Commander has already printed its message. --help and --version are not errors.
+    process.exitCode = err.exitCode === 0 ? 0 : 2;
+    return;
+  }
   if (err instanceof ConfigError) {
     for (const problem of err.problems) console.error(`evalcard: ${problem}`);
   } else {
